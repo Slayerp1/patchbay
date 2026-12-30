@@ -139,6 +139,10 @@ def test_only_a_few_searches_are_kept(fake):
     assert len(app.engine.ready) == engine.MOST
 
 
+ASK = {"rule": "ask-first", "badge": "Ask first", "quote": "Ask."}
+STOP = {"rule": "no-prs", "badge": "No outside pull requests", "quote": "Closed."}
+
+
 def test_rules_are_downloaded_once_a_day(fake, monkeypatch):
     monkeypatch.setattr(p, "graphql", lambda *a, **k: {"viewer": {"login": "me"}, "search": {
         "pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": [{"number": 1, "title": "T", "repository": {"nameWithOwner": "r/r"}}]}})
@@ -147,9 +151,20 @@ def test_rules_are_downloaded_once_a_day(fake, monkeypatch):
 
     def inspect(repo, n, me, with_rules):
         asked.append(with_rules)
-        return {"issue": "r/r#1", "free": True, "rules": [{"badge": "Ask first"}] if with_rules else [], "has_guide": with_rules}
+        return p.with_rules({"issue": "r/r#1", "blockers": []}, [ASK] if with_rules else [], with_rules)
     monkeypatch.setattr(p, "inspect", inspect)
     for _ in range(2):
         r = p.search_issues(None, "", "", 20, False)[0][0]
-        assert r["rules"] == [{"badge": "Ask first"}] and r["has_guide"]
+        assert r["rules"] == [ASK] and r["free"] and r["has_guide"]
     assert asked == [True, False]
+
+
+@pytest.mark.parametrize("saved,now", [([STOP], []), ([ASK], [STOP])])
+def test_closed_projects_are_never_free_even_with_saved_rules(fake, monkeypatch, saved, now):
+    results.save_rules({"r/r": {"rules": saved, "has_guide": True}})
+    monkeypatch.setattr(p, "graphql", lambda *a, **k: {"viewer": {"login": "me"}, "search": {
+        "pageInfo": {"hasNextPage": False, "endCursor": ""}, "nodes": [{"number": 1, "title": "T", "repository": {"nameWithOwner": "r/r"}}]}})
+    monkeypatch.setattr(p, "whoami", lambda: ("me", 0))
+    monkeypatch.setattr(p, "inspect", lambda *a: p.with_rules({"issue": "r/r#1", "title": "T", "blockers": []}, now, False))
+    out = p.report(*p.search_issues(None, "", "", 20, False))
+    assert not out["free"] and out["taken"] == 1 and out["no_outside_prs"] == 1

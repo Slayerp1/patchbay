@@ -121,3 +121,25 @@ def test_export(tmp_path):
 def test_bad_repo(bad):
     with pytest.raises(ToolError):
         p.check_repo(bad)
+
+def test_github_setting_closes_a_project_except_to_its_own_people():
+    text = {"f0": {"text": "We do not accept pull requests."}}
+    def got(**repo):
+        return [r["rule"] for r in p.rule_badges(repo)]
+    assert got(pullRequestCreationPolicy="COLLABORATORS_ONLY", viewerPermission="READ") == ["no-prs"]
+    assert got(hasPullRequestsEnabled=False) == ["no-prs"]
+    assert got(pullRequestCreationPolicy="ALL", hasPullRequestsEnabled=True) == []
+    assert got(**text) == ["no-prs"] and got(**text, viewerPermission="WRITE") == []
+    assert got(pullRequestCreationPolicy="COLLABORATORS_ONLY", viewerPermission="ADMIN") == []
+
+def test_every_rule_file_is_asked_for_by_name(monkeypatch):
+    asked = []
+    def fake(q, *a, **v):
+        asked.append(q)
+        return {"repository": {"pullRequests": {"totalCount": 0}}}
+    monkeypatch.setattr(p, "graphql", fake)
+    p.contribution_rules("a/b")
+    p.fetch("a/b", 1)
+    for q in asked:
+        for i in range(len(p.rules.FILES + p.rules.AGENT_FILES)):
+            assert __import__("re").search(rf"(?<!\w)f{i}:object", q)

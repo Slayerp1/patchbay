@@ -293,7 +293,7 @@ def review(folder: str) -> dict:
     warnings = []
     if w["kind"] == "issue" and not w["url"]:
         state = judge(fetch(w["repo"], w["number"]), w["number"], login)
-        warnings += state["blockers"] + [f"{r['badge']}: {r['quote']}" for r in state["rules"]]
+        warnings += state["blockers"] + [f"{r['badge']}: {r['quote']}" for r in state["rules"] if r["rule"] != "no-prs"]
         if "warning" in pace(today):
             warnings.append(pace(today)["warning"])
     return {**w, "tree": s["tree"], "files": s["files"], "diff": diff[:200_000], "cut": len(diff) > 200_000,

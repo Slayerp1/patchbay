@@ -15,6 +15,7 @@ Patchbay has two parts that share the same code:
 
 - **Finds free issues.** GitHub's own filters miss many taken issues. Patchbay also reads claim comments and searches open pull requests that mention the issue.
 - **Searches before you ask.** Patchbay keeps a list of the newest issues for 15 languages on your PC and starts checking when you change a filter, so results often appear at once. Each issue says "Checking" until every check has finished.
+- **Leaves out projects that take no outside pull requests**, using GitHub's own setting and the wording in the contributing guide, so you do not fix something that cannot be merged.
 - **Shows project rules first.** Badges such as "AI not allowed", "No AI credit in commits", "Ask first" and "Sign-off or CLA" each quote the sentence they came from. This is pattern matching and it can miss a rule or misread one, so read the guide too.
 - **Collects your inbox.** Replies on your pull requests and your GitHub notifications in one list, with the full conversation and a reply box.
 - **Publishes code safely.** See every changed line, then push to your fork and open the pull request with one click. It refuses files that look like passwords or keys, refuses code that changed after you reviewed it, and commits with your GitHub no-reply address.

@@ -36,3 +36,46 @@ def test_badges(text, want):
 
 def test_agent_files_only_give_the_credit_rule():
     assert badges("", "Ask before deleting files. Never add Co-Authored-By lines.") == ["no-ai-credit"]
+
+@pytest.mark.parametrize("text", [  # wording from real projects
+    "We are not accepting outside pull requests.",
+    "We're not taking outside pull requests; please open an issue instead.",
+    "Due to lack of bandwidth, we are not accepting pull requests at this time.",
+    "Due to a high influx of requests, and for security reasons, we\u2019re not accepting pull requests to this repository.",
+    "**Currently, CV-CUDA is not accepting outside contributions.**",
+    "I'm not accepting pull requests right now; they are closed automatically.",
+    "mise is not accepting pull requests from external contributors, and GitHub does not let them be created.",
+    "**We do not accept pull requests to this repository.**",
+    "__We cannot accept pull requests.__",
+    "Nuclear does not accept code contributions.",
+    "This repository does not accept pull requests (PRs).",
+    "At this time, the repo is not accepting external contributions in the form of PRs.",
+    "Pull requests are turned off for this repository.",
+    "**Pull requests are limited to repository collaborators.",
+    "This repo is not accepting external contributions, but bug reports are welcome on [Github](https://x.y).",
+    "Sorry, this repo is currently not accepting contributions or pull requests.",
+])
+def test_projects_closed_to_outsiders(text):
+    assert badges(text)[:1] == ["no-prs"]
+
+@pytest.mark.parametrize("text", [  # these limit what may be sent; they are not closed
+    "At the moment we are not accepting pull requests containing icons.",
+    "Prettier is not accepting pull requests that add new formatting options.",
+    "We do not accept Pull Requests for additions that do not use this template.",
+    "We do not accept pull requests with merge commits.",
+    "At this time, we do not accept pull requests for the playground without creating an issue.",
+    "We are currently not accepting external contributions that add new features.",
+    "Filament does **not** accept unsolicited pull requests for security vulnerabilities.",
+    "We cannot accept pull requests until you sign.",
+    "If the tests fail, we do not accept pull requests.",
+    "Unsolicited pull requests are not accepted.",
+    "Large pull requests are not accepted.",
+    "Pull requests are not accepted without tests.",
+    "Pull requests without a linked issue will be closed.",
+    "Tools live in a separate repository and are not accepting outside contributions.",
+    "We do not accept pull requests for translations.",
+    "I do accept pull requests, but not all of them.",
+    "We gladly accept pull requests.",
+])
+def test_projects_that_only_limit_pull_requests(text):
+    assert "no-prs" not in badges(text)

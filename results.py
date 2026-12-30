@@ -32,15 +32,15 @@ def save(found: list[dict], when: float | None = None) -> None:
 def rules(repos) -> dict:
     """Project rules read in the last day, by repo, so searches need not download them again."""
     con = _db()
-    con.execute("CREATE TABLE IF NOT EXISTS rules(repo TEXT PRIMARY KEY, ts REAL, data TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS project_rules(repo TEXT PRIMARY KEY, ts REAL, data TEXT)")
     repos = list(repos)
     marks = ",".join("?" * len(repos))
-    rows = con.execute(f"SELECT repo, data FROM rules WHERE ts>? AND repo IN ({marks})", (time.time() - 86400, *repos))
+    rows = con.execute(f"SELECT repo, data FROM project_rules WHERE ts>? AND repo IN ({marks})", (time.time() - 86400, *repos))
     return {r: json.loads(d) for r, d in rows}
 
 
 def save_rules(found: dict) -> None:
-    _db().executemany("INSERT OR REPLACE INTO rules VALUES(?,?,?)", [(r, time.time(), json.dumps(d)) for r, d in found.items()])
+    _db().executemany("INSERT OR REPLACE INTO project_rules VALUES(?,?,?)", [(r, time.time(), json.dumps(d)) for r, d in found.items()])
 
 
 def seen() -> set[str]:

@@ -26,8 +26,22 @@ ASK = re.compile(
     r"|\bbefore\b[^.]{0,60}\b(?:comment|ask|claim|assigned|open an issue|discuss\b)"
     r"|\bwait\b[^.]{0,60}\bassign|(?:must|until|once|only)\b[^.]{0,40}\bassigned", re.I)
 SIGN = re.compile(r"\bDCO\b|\bCLA\b|contributor licen[sc]e agreement|developer certificate|commit (?:-s|--signoff)\b|signed-off-by|sign[- ]?off (?:on |all |each |every |your )", re.I)
+# A full stop on outside pull requests. What follows must end the thought: "we do not accept pull
+# requests that add icons" or "for translations" only limits what may be sent.
+_WORK = r"(?:pull[- ]requests?|PRs?|(?:code )?contributions?|patches)"
+_WHO = r"(?:any |outside |external |public |community |third[- ]party |code |more |new )*"
+CLOSED = re.compile(
+    r"(?:\bnot|n't|\bnever|\bcannot|\bno longer) (?:currently |presently |be )?(?:accept(?:ing)?|tak(?:e|ing)|open to|merg(?:e|ing)) " + _WHO + _WORK +
+    r"(?: \(PRs\)| (?:or|and) (?:pull requests|PRs|issues|other contributions)| in the form of PRs"
+    r"| (?:to|for|in|on) (?:this|the|our) (?:repo(?:sitory)?|project|codebase|mirror)"
+    r"| from (?:the public|the community|(?:outside|external|non-)[ ]?(?:collaborators|contributors)|outsiders)"
+    r"| at this time| at the moment| at present| right now| for now| currently| yet| any ?more| today)*"
+    r"(?=\s*(?:$|[.,;:!()\u2013\u2014]| - | and\b| but\b| because\b| as\b| since\b))"
+    r"|(?:^|[,;:] |\b(?:all|outside|external|public) )(?:pull requests|PRs)(?: (?:to|for|in|on) (?:this|the|our) (?:repo(?:sitory)?|project))? are "
+    r"(?:currently )?(?:not (?:being )?accepted(?=\s*(?:$|[.,;:!]| at this| right now| yet| in this| to this))|turned off|disabled|(?:limited|restricted) to (?:\w+ )?(?:collaborators|maintainers|members))", re.I)
+CLOSED_LIMIT = re.compile(r"\b(?:if|unless|until|without|before|separate|instead of)\b", re.I)
 AGENT_FILES = ["AGENTS.md", "CLAUDE.md"]
-BADGES = {"no-ai": "AI not allowed", "no-ai-credit": "No AI credit in commits", "ai-rules": "Has AI rules",
+BADGES = {"no-prs": "No outside pull requests", "no-ai": "AI not allowed", "no-ai-credit": "No AI credit in commits", "ai-rules": "Has AI rules",
           "ask-first": "Ask first", "sign-off": "Sign-off or CLA"}
 
 
@@ -48,6 +62,10 @@ def classify(text: str, agent_text: str = "") -> list[dict]:
     """
     found = {}
     for s in sentences(text):
+        plain = re.sub(r"[*_`]", "", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", s)).replace("\u2019", "'")
+        stop = CLOSED.search(plain)
+        if stop and not CLOSED_LIMIT.search(plain[:stop.end()]) and not AI.search(s):
+            found.setdefault("no-prs", s)
         if NO_CREDIT.search(s):
             found.setdefault("no-ai-credit", s)
         elif AI.search(s) and AI_WORK.search(s):

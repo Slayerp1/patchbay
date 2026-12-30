@@ -13,6 +13,8 @@ def for_issue(i: dict) -> str:
         lines += ["Project rules to follow:"] + [f"- {r['badge']}: {quoted(r['quote'])}" for r in i["rules"]] + [""]
     ids = {r["rule"] for r in i["rules"]}
     steps = ["Check the issue is still free (use the pr-helper check_issue tool if you have it), then read the issue and the contributing guide in full."]
+    if "no-prs" in ids:
+        steps.append("The project says it takes no outside pull requests. Confirm that, and if it is so, stop and tell me.")
     if "no-ai" in ids:
         steps.append("The project may not accept AI-written work. Read that rule in full, and if it applies, stop and tell me.")
     if "ask-first" in ids:
