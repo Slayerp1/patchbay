@@ -12,8 +12,19 @@ def _db():
     return con
 
 
-def save(found: list[dict]) -> None:
-    now = time.time()
+def cache(key: str, data=None):
+    """Remember the latest answer for a screen, or read it back as {"data", "age"} (age in seconds)."""
+    con = _db()
+    con.execute("CREATE TABLE IF NOT EXISTS cache(key TEXT PRIMARY KEY, ts REAL, data TEXT)")
+    if data is not None:
+        con.execute("INSERT OR REPLACE INTO cache VALUES(?,?,?)", (key, time.time(), json.dumps(data)))
+        return None
+    row = con.execute("SELECT ts, data FROM cache WHERE key=?", (key,)).fetchone()
+    return {"age": time.time() - row[0], "data": json.loads(row[1])} if row else None
+
+
+def save(found: list[dict], when: float | None = None) -> None:
+    now = when or time.time()
     _db().executemany("INSERT OR REPLACE INTO issues VALUES(?,?,?,?)",
                       [(r["issue"], now, int(r["free"]), json.dumps(r)) for r in found if "free" in r])
 

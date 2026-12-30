@@ -48,7 +48,7 @@ def test_closed_assigned_archived():
     r = repo(state="CLOSED", locked=True, assignees={"nodes": [{"login": "z"}]}); r["isArchived"] = True
     assert len(p.judge(r, 7, "me")["blockers"]) == 4
 
-PR = dict(number=1, title="t", url="u", createdAt="2026-01-01T0", isDraft=False, mergeable="MERGEABLE", reviewDecision=None,
+PR = dict(id="i", number=1, title="t", url="u", createdAt="2026-01-01T0", isDraft=False, mergeable="MERGEABLE", reviewDecision=None,
           repository={"nameWithOwner": "a/b"}, commits={"nodes": [{"commit": {"statusCheckRollup": None}}]},
           comments={"nodes": []}, reviews={"nodes": []})
 

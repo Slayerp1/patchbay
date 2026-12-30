@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 import webbrowser
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import webview
@@ -38,11 +39,80 @@ def answer(fn):
         return {"ok": False, "error": str(e)}
 
 
+class Ahead:
+    """Gets the next batch of issues ready in the background, so pressing Find issues is instant."""
+    FRESH = 600  # seconds; after that someone may have taken an issue, so check again
+
+    def __init__(self):
+        self.key = self.job = None
+
+    def prepare(self, key):
+        self.key, self.job = key, ThreadPoolExecutor(1).submit(self._load, key)
+
+    @staticmethod
+    def _load(key):
+        labels, language, keywords, limit = key
+        when = time.time()
+        return *tools().search_issues(list(labels) or None, language, keywords, limit, True), when
+
+    def take(self, key):
+        """The prepared batch as (issues, PRs opened today, time checked), or None if there is none to use."""
+        job, self.job = self.job, None
+        if key != self.key or job is None:
+            return None
+        try:
+            checked, today, when = job.result()
+        except Exception:
+            return None
+        import results
+        old = results.seen()  # the AI may have searched in the meantime
+        checked = [c for c in checked if c["issue"] not in old]
+        return (checked, today, when) if checked and time.time() - when < self.FRESH else None
+
+
+def find(key):
+    pr = tools()
+
+    @activity.watched(lambda r: f"{len(r['free'])} free of {r['checked']} checked")
+    def find_issues(labels, language, keywords, limit):
+        ready = ahead.take(key)
+        if ready:
+            return pr.report(ready[0], ready[1], when=ready[2])
+        return pr.report(*pr.search_issues(labels or None, language, keywords, limit, True))
+
+    labels, language, keywords, limit = key
+    out = find_issues(list(labels), language, keywords, limit)
+    ahead.prepare(key)
+    return out
+
+
+ahead = Ahead()
+
+
+def warm_up():
+    """Load the tools and bring the saved screens up to date before anyone clicks on them."""
+    pr = tools()
+    import results
+    ahead.prepare((("good first issue",), "", "", 20))
+    # __wrapped__ keeps this off the live feed: nobody asked for it.
+    for key, load in (("prs", pr.my_prs.__wrapped__), ("stats", pr.my_stats.__wrapped__)):
+        try:
+            saved = results.cache(key)
+            if not saved or saved["age"] > 60:
+                load()
+        except Exception:
+            pass  # offline: the screens still show what was saved
+
+
 class Api:
     def ready(self):
         if os.environ.get("PATCHBAY_TIMING"):
             Path(os.environ["PATCHBAY_TIMING"]).write_text(str(time.time()))
-        threading.Thread(target=tools, daemon=True).start()
+        threading.Thread(target=warm_up, daemon=True).start()
+
+    def cached(self, key):
+        import results
+        return results.cache(key)
 
     def next(self, after):
         """Wait until there is something newer than `after`, for at most 20 seconds."""
@@ -57,9 +127,11 @@ class Api:
         return answer(lambda: tools().my_prs(only_needing_action=False))
 
     def issues(self, labels, language, keywords, limit, skip_seen):
-        names = [x.strip() for x in labels.split(",") if x.strip()]
-        return answer(lambda: tools().find_issues(names or None, language.strip(), keywords.strip(), int(limit),
-                                                  skip_seen=bool(skip_seen)))
+        names = tuple(x.strip() for x in labels.split(",") if x.strip())
+        language, keywords, limit = language.strip(), keywords.strip(), int(limit)
+        if skip_seen:
+            return answer(lambda: find((names, language, keywords, limit)))
+        return answer(lambda: tools().find_issues(list(names) or None, language, keywords, limit))
 
     def saved(self):
         import results

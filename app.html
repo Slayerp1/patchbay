@@ -106,11 +106,14 @@ async function watch(){let last=0,first=true;for(;;){try{const ev=await api().ne
  catch{await new Promise(r=>setTimeout(r,500))}}}
 
 /* views */
-const loaded={};
+// Show the saved copy at once, then replace it when GitHub answers. A copy under a minute old is not fetched again.
+const ago=s=>s<90?'just now':s<5400?Math.round(s/60)+' min ago':s<172800?Math.round(s/3600)+' hours ago':Math.round(s/86400)+' days ago';
+async function showThenRefresh(key,force,btn,sum,first,draw,load){if(btn.disabled)return;const c=await api().cached(key);if(c)draw(c.data);if(c&&!force&&c.age<60)return;
+ const line=sum.textContent,d=await busy(btn,sum,c?`${line}. Updated ${ago(c.age)}, refreshing`:first,load);if(d)draw(d);else if(c)sum.textContent=`${line}. Showing the copy from ${ago(c.age)}. ${sum.textContent}`}
 async function busy(btn,sum,text,fn){btn.disabled=true;sum.textContent=text;sum.classList.remove('bad');const r=await fn().catch(e=>({ok:false,error:String(e.message||e)}));btn.disabled=false;
  if(!r.ok){sum.textContent=r.error;sum.classList.add('bad');return null}return r.data}
 function go(v){for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.v===v);for(const s of document.querySelectorAll('section'))s.hidden=s.id!==v;
- if(v==='live')layout();if(v==='prs'&&!loaded.prs){loaded.prs=1;prs()}if(v==='stats'&&!loaded.st){loaded.st=1;stats()}}
+ if(v==='live')layout();if(v==='prs')prs(false);if(v==='stats')stats(false)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 const ext=(url,text)=>el('a',{href:'#',textContent:text,onclick(ev){ev.preventDefault();api().open_url(url)}});
 const copyBtn=(kind,item)=>{const b=el('button',{textContent:'Copy request for AI'});b.onclick=async()=>{const r=await api().request_text(kind,item),t=el('textarea',{value:r.data||'',style:'position:fixed;opacity:0'});
@@ -119,8 +122,8 @@ const side=(text,b)=>el('div',{class:'side'},el('span',{class:'ms',textContent:t
 let prdata=null,all=false;
 function drawPrs(){const l=prdata.prs.filter(p=>all||p.needs.length);$('#prsum').textContent=`${prdata.needing_action} of ${prdata.open} open pull requests need you`;$('#prall').textContent=all?'Show only those that need me':'Show all';
  $('#prlist').replaceChildren(...l.map(p=>el('div',{class:'row'},ext(p.url,p.title),side('opened '+p.opened,copyBtn('pr',p)),el('small',{textContent:`${p.pr}, checks: ${p.checks}`}),...p.needs.map(n=>el('div',{class:'need',textContent:n})))))}
-async function prs(){const d=await busy($('#prgo'),$('#prsum'),'Reading your pull requests from GitHub',()=>api().prs());if(d){prdata=d;drawPrs()}}
-$('#prgo').onclick=prs;$('#prall').onclick=()=>{all=!all;if(prdata)drawPrs()};
+const prs=force=>showThenRefresh('prs',force,$('#prgo'),$('#prsum'),'Reading your pull requests from GitHub',d=>{prdata=d;drawPrs()},()=>api().prs());
+$('#prgo').onclick=()=>prs(true);$('#prall').onclick=()=>{all=!all;if(prdata)drawPrs()};
 $('#issues form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,d=await busy(f.querySelector('button'),$('#issum'),`Checking ${f.count.value} issues for claims and pull requests`,()=>api().issues(f.labels.value,f.language.value,f.words.value,f.count.value,f.fresh.checked));if(!d)return;
  latest=d;$('#which').value='latest';await loadSaved();$('#pace').hidden=!d.warning;$('#pace').textContent=d.warning||'';drawIssues()};
 let isdata=null,hidden=[],latest=null,savedList=[];
@@ -137,12 +140,12 @@ function drawIssues(){const sv=$('#which').value==='saved';isdata=sv?{free:saved
   return el('div',{class:'row'},ext(i.url,i.title),s,el('small',{textContent:`${i.issue}, opened ${i.created}${i.checked?', checked '+i.checked:''}, last push ${i.last_push}, ${i.labels.join(', ')}${i.has_guide?'':', no contributing guide found'}`}),...i.rules.map(r=>el('div',{class:'rule'+(r.rule==='no-ai'?' stop':'')},el('b',{textContent:r.badge}),r.quote)))}));
  $('#hid').replaceChildren(...(hidden.length?['Hidden projects, click to show again:',...hidden.map(r=>el('button',{textContent:r,onclick:()=>setHidden(hidden.filter(x=>x!==r))}))]:[]))}
 for(const id of ['which','sort','minstars','noai'])$('#'+id).oninput=drawIssues;
-async function stats(){const d=await busy($('#stgo'),$('#stsum'),'Counting your pull requests',()=>api().stats());if(!d)return;
- $('#stsum').textContent='Pull requests to other people\u2019s projects'+(d.counted<d.total?`, newest ${d.counted} of ${d.total}`:'');
+const stats=force=>showThenRefresh('stats',force,$('#stgo'),$('#stsum'),'Counting your pull requests',drawStats,()=>api().stats());
+function drawStats(d){$('#stsum').textContent='Pull requests to other people\u2019s projects';
  const n=(v,l,c='')=>el('div',{class:c},el('b',{textContent:v}),l),num=v=>el('td',{textContent:v,class:v?'':'zero'});
  $('#stbody').replaceChildren(el('div',{class:'totals'},n(d.merged,'merged','main'),n(d.open,'open'),n(d.closed,'closed without merging'),n(d.merge_rate_percent==null?'None yet':d.merge_rate_percent+'%','of decided ones merged'),n(d.projects_merged_into,'projects merged your work'),n(d.merged_last_30_days,'merged in the last 30 days')),
   el('table',{},el('thead',{},el('tr',{},...['Project','Stars','Merged','Open','Closed'].map(h=>el('th',{textContent:h,scope:'col'})))),el('tbody',{},...d.projects.map(p=>el('tr',{},el('td',{},ext('https://github.com/'+p.project,p.project)),num(p.stars),num(p.merged),num(p.open),num(p.closed))))))}
-$('#stgo').onclick=stats;
+$('#stgo').onclick=()=>stats(true);
 Object.keys(AREAS).forEach(target);layout();
 window.addEventListener('pywebviewready',()=>{api().ready();api().hidden().then(h=>{hidden=h;loadSaved()});watch()});
 </script></body></html>
