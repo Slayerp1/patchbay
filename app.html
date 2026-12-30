@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><title>Patchbay</title>
 <style>
 :root{color-scheme:dark;--bg:#161a1e;--panel:#1c2227;--raise:#252d33;--line:#323c43;--ink:#e2ded6;--dim:#9aa5ab;
---amber:#ffb224;--red:#ff7a66;--ok:#7fd1a0;--c-0:#8ab4ff;--c-1:#ff8f6b;--c-2:#7fd1a0;--c-3:#d3a5ff}
+--amber:#ffb224;--red:#ff7a66;--ok:#7fd1a0;--c-0:#8ab4ff;--c-1:#ff8f6b;--c-2:#7fd1a0;--c-3:#d3a5ff;--c-4:#6fd3d8;--c-5:#ffb224}
 *{box-sizing:border-box}
 body{margin:0;height:100vh;display:grid;grid-template-rows:auto 1fr;background:var(--bg);color:var(--ink);font:15px/1.45 Bahnschrift,"Segoe UI",sans-serif;overflow:hidden}
-button,input,select{font:inherit;color:inherit}
+button,input,select,textarea{font:inherit;color:inherit}
 button{background:var(--raise);border:1px solid var(--line);border-radius:6px;padding:6px 14px;cursor:pointer;white-space:nowrap}
 button:hover{border-color:var(--dim)}button:active{transform:translateY(1px)}button:disabled{opacity:.5;cursor:default}
 :focus-visible{outline:2px solid var(--amber);outline-offset:2px}
@@ -46,16 +46,27 @@ section{position:absolute;inset:0;overflow:auto;padding:20px}section[hidden]{dis
 .totals{display:flex;flex-wrap:wrap;gap:8px 44px;margin:4px 0 24px}.totals div{color:var(--dim);font-size:14px}.totals b{display:block;color:var(--ink);font-size:34px;line-height:1.15;font-variant-numeric:tabular-nums}.totals .main b{color:var(--ok)}
 table{border-collapse:collapse;width:100%}th{text-align:left;color:var(--dim);font-weight:400;font-size:13px}th,td{padding:8px 12px 8px 0;border-bottom:1px solid var(--line)}
 th:not(:first-child),td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums;width:90px}td{overflow-wrap:anywhere}td a{color:var(--ink);text-decoration:none}td a:hover{text-decoration:underline}td.zero{color:var(--dim)}
+textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;resize:vertical;margin:4px 0 8px}
+button.go{background:var(--amber);border-color:var(--amber);color:#1a1405;font-weight:600}
+.acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px}.acts button{padding:3px 10px;font-size:13px}.acts button.go{padding:6px 14px;font-size:15px}
+#talk a{color:var(--ink)}#talk label{display:block;margin-top:14px}.card .acts+div:not(:empty){margin-top:12px}
+.msg{border-bottom:1px solid var(--line);padding:12px 0}.msg small{color:var(--dim)}.msg p{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;max-width:95ch}
+.unread{color:var(--amber)}#publish h2{font-size:18px;margin:22px 0 4px}.card{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:14px 16px;margin:10px 0}.card small{color:var(--dim);overflow-wrap:anywhere}
+.card input{margin:4px 0 8px}pre .add{color:var(--ok)}pre .del{color:var(--red)}pre .hunk{color:var(--c-0)}.warnbox p{margin:3px 0}nav .n{color:var(--amber);margin-left:6px}
 .side{display:flex;gap:12px;align-items:center}.side button{padding:3px 10px;font-size:13px}
 .rule{grid-column:1/-1;font-size:13px;color:var(--dim);overflow-wrap:anywhere}.rule b{color:var(--amber);font-weight:600;margin-right:8px}.rule.stop b{color:var(--red)}
 @media (prefers-reduced-motion:reduce){.pulse{display:none}.cable{transition:none}}
 </style></head><body>
 <nav role="tablist" aria-label="Views">
-<button role="tab" data-v="live" aria-selected="true">Live</button><button role="tab" data-v="prs" aria-selected="false">Pull requests</button>
+<button role="tab" data-v="live" aria-selected="true">Live</button><button role="tab" data-v="inbox" aria-selected="false">Inbox</button><button role="tab" data-v="prs" aria-selected="false">Pull requests</button>
 <button role="tab" data-v="issues" aria-selected="false">Find issues</button>
-<button role="tab" data-v="stats" aria-selected="false">Stats</button></nav>
+<button role="tab" data-v="publish" aria-selected="false">Publish</button><button role="tab" data-v="stats" aria-selected="false">Stats</button></nav>
 <main>
 <section id="live"><div id="bay"><svg aria-hidden="true"></svg></div><ol id="feed" aria-label="Tool calls, newest first"></ol></section>
+<section id="inbox" hidden><div class="bar"><p id="insum" role="status"></p><button id="ingo">Refresh</button></div><div id="inlist"></div></section>
+<section id="talk" hidden><div class="bar"><button id="tkback">Back</button><p id="tksum" role="status"></p></div><div id="tkbody"></div>
+<label for="tktext" class="note">Your comment</label><textarea id="tktext" rows="5"></textarea><div class="acts"><button id="tksend" class="go">Post comment</button><span id="tkmsg" class="ms" role="status"></span></div></section>
+<section id="publish" hidden><div class="bar"><p id="pbsum" role="status"></p><button id="pbgo">Refresh</button></div><div id="pbbody"></div></section>
 <section id="prs" hidden><div class="bar"><p id="prsum" role="status"></p><button id="prall">Show all</button><button id="prgo">Refresh</button></div><div id="prlist"></div></section>
 <section id="issues" hidden><form class="bar"><label>Labels, separated by commas<input name="labels" value="good first issue"></label><label>Language<input name="language" placeholder="python"></label>
 <label>Words to match<input name="words" placeholder="security"></label>
@@ -68,8 +79,8 @@ th:not(:first-child),td:not(:first-child){text-align:right;font-variant-numeric:
 const $=s=>document.querySelector(s),api=()=>pywebview.api,NS='http://www.w3.org/2000/svg';
 // Everything shown comes from tools and may hold text written by strangers, so it is only ever set as text.
 function el(tag,props={},...kids){const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k==='class'?e.className=v:k==='style'?e.style.cssText=v:e[k]=v;e.append(...kids.filter(x=>x!=null));return e}
-const NAMES={check_issue:'Check an issue',find_issues:'Find issues',contribution_rules:'Read project rules',my_prs:'Review pull requests',my_stats:'Count pull requests'};
-const AREAS={search:'Search',issues:'Issues',prs:'Pull requests',rules:'Project rules'};
+const NAMES={check_issue:'Check an issue',find_issues:'Find issues',contribution_rules:'Read project rules',my_prs:'Review pull requests',my_stats:'Count pull requests',inbox:'Read the inbox',read_conversation:'Read a conversation',draft_comment:'Prepare a comment',start_work:'Get the code',draft_pull_request:'Prepare a pull request',publish:'Publish code'};
+const AREAS={search:'Search',issues:'Issues',prs:'Pull requests',rules:'Project rules',inbox:'Inbox',code:'Code'};
 const secs=ms=>ms==null?'':ms<950?ms+' ms':(ms/1000).toFixed(1)+' s';
 
 /* patch panel */
@@ -77,7 +88,7 @@ const bay=$('#bay'),svg=bay.querySelector('svg'),dst=new Map(),src={},links=new 
 function jack(name,label,cls){const j=el('div',{class:'jack '+cls},el('i'),el('div',{},el('b',{textContent:label}),el('span',{textContent:cls==='src'?'':'Idle'})));bay.append(j);return j}
 for(const[k,l]of[['ai','AI'],['you','You']]){src[k]=jack(k,l,'src');src[k].style.setProperty('--c',k==='ai'?'var(--amber)':'var(--ok)')}
 function target(name){if(!dst.has(name)){const j=jack(name,AREAS[name],'dst');j.style.setProperty('--c',color(name));dst.set(name,j);layout()}return dst.get(name)}
-const colors={};function color(n){return colors[n]??=`var(--c-${hue++%4})`}
+const colors={};function color(n){return colors[n]??=`var(--c-${hue++%6})`}
 function link(s,t){const k=s+'>'+t;if(!links.has(k)){const g=['cable','pulse'].map(c=>{const p=document.createElementNS(NS,'path');p.setAttribute('class',c);p.style.setProperty('--c',color(t));svg.append(p);return p});g[1].setAttribute('pathLength',100);links.set(k,{s,t,c:g[0],p:g[1],n:0})}return links.get(k)}
 function layout(){const w=bay.clientWidth,h=bay.clientHeight;if(!w)return;const ys=(i,n)=>h*(i+1)/(n+1);
  Object.values(src).forEach((j,i)=>j.style.top=ys(i,2)+'px');[...dst.values()].forEach((j,i)=>j.style.top=ys(i,dst.size)+'px');
@@ -100,6 +111,7 @@ function take(e,fresh){let c=calls.get(e.call);
   if(Date.now()/1000-e.ts>600){ms.textContent='';li.classList.remove('running')}return}
  if(e.kind==='step'){c.out.textContent=e.text;if(fresh&&AREAS[e.target]){light(c.src,e.target,e.text);c.open.set(e.target,(c.open.get(e.target)||0)+1)}}
  if(e.kind==='stepped'){if(fresh&&c.open.get(e.target)){c.open.set(e.target,c.open.get(e.target)-1);light(c.src,e.target,'',true)}}
+ if(fresh&&e.kind==='end'&&e.tool.startsWith('draft_'))count();
  if(e.kind==='end'){c.li.classList.remove('running');c.ms.textContent=secs(e.ms);c.out.textContent=e.text;c.out.className='out'+(e.ok?'':' bad')}}
 async function watch(){let last=0,first=true;for(;;){try{const ev=await api().next(last);for(const e of ev){take(e,!first);last=e.id}
  if(first&&!feed.children.length)feed.append(el('li',{class:'note',style:'padding:18px 0',textContent:'Nothing has run yet. Ask your AI assistant something like "which of my PRs need fixing?" and watch it here.'}));first=false}
@@ -113,15 +125,54 @@ async function showThenRefresh(key,force,btn,sum,first,draw,load){if(btn.disable
 async function busy(btn,sum,text,fn){btn.disabled=true;sum.textContent=text;sum.classList.remove('bad');const r=await fn().catch(e=>({ok:false,error:String(e.message||e)}));btn.disabled=false;
  if(!r.ok){sum.textContent=r.error;sum.classList.add('bad');return null}return r.data}
 function go(v){for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.v===v);for(const s of document.querySelectorAll('section'))s.hidden=s.id!==v;
- if(v==='live')layout();if(v==='prs')prs(false);if(v==='stats')stats(false)}
+ if(v==='live')layout();if(v==='prs')prs(false);if(v==='inbox')inbox(false);if(v==='publish')publish();if(v==='stats')stats(false)}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 const ext=(url,text)=>el('a',{href:'#',textContent:text,onclick(ev){ev.preventDefault();api().open_url(url)}});
 const copyBtn=(kind,item)=>{const b=el('button',{textContent:'Copy request for AI'});b.onclick=async()=>{const r=await api().request_text(kind,item),t=el('textarea',{value:r.data||'',style:'position:fixed;opacity:0'});
  document.body.append(t);t.select();const ok=r.ok&&document.execCommand('copy');t.remove();b.focus();b.textContent=ok?'Copied':'Could not copy';setTimeout(()=>b.textContent='Copy request for AI',1800)};return b};
-const side=(text,b)=>el('div',{class:'side'},el('span',{class:'ms',textContent:text}),b);
+const split=x=>[x.split('#')[0],+x.split('#')[1]],clean=t=>t.replace(/<!--[\s\S]*?-->/g,'').trim();
+const talkBtn=(repo,n)=>el('button',{textContent:'Read and reply',onclick:()=>talk(repo,n)});
+const workBtn=(repo,n)=>{const b=el('button',{textContent:'Get the code'});b.onclick=async()=>{b.disabled=true;b.textContent='Downloading';const r=await api().start_work(repo,n);b.disabled=false;if(r.ok){b.textContent='Get the code';go('publish')}else{b.textContent='Get the code';b.parentNode.append(el('span',{class:'ms bad',textContent:r.error}))}};return b};
+
+/* inbox and conversations */
+const inbox=force=>showThenRefresh('inbox',force,$('#ingo'),$('#insum'),'Reading your inbox',drawInbox,()=>api().inbox());$('#ingo').onclick=()=>inbox(true);
+function drawInbox(d){$('#insum').textContent=d.unread?`${d.unread} unread`:'Nothing unread. Here are your latest messages.';
+ $('#inlist').replaceChildren(...d.items.map(i=>{const acts=el('div',{class:'acts'});if(i.number)acts.append(talkBtn(i.repo,i.number));
+  if(i.unread){const b=el('button',{textContent:'Mark as read'});b.onclick=async()=>{const r=await api().mark_read(i.id,i.url,i.updated);if(r.ok){i.unread=false;d.unread--;drawInbox(d)}else acts.append(el('span',{class:'ms bad',textContent:r.error}))};acts.append(b)}
+  return el('div',{class:'row'},ext(i.url,i.title),el('span',{class:'ms',textContent:new Date(i.updated).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}),el('small',{},i.unread?el('span',{class:'unread',textContent:'Unread, '}):null,`${i.repo}${i.number?'#'+i.number:''}, ${i.reason}`),i.text?el('div',{class:'rule',textContent:i.text}):null,acts)}))}
+let tk=null,tkFrom='inbox';const unsent={};
+async function talk(repo,n){tkFrom=[...document.querySelectorAll('section')].find(s=>!s.hidden).id;tk={repo,n};go('talk');for(const b of document.querySelectorAll('nav button'))b.setAttribute('aria-selected',b.dataset.v===tkFrom);
+ $('#tkbody').replaceChildren();$('#tkmsg').textContent='';$('#tktext').value=unsent[repo+n]||'';await drawTalk()}
+async function drawTalk(){const at=tk,d=await busy({},$('#tksum'),'Reading the conversation',()=>api().talk(at.repo,at.n));if(!d||at!==tk)return;$('#tksum').replaceChildren(ext(d.url,d.title),` ${d.repo}#${d.number}, ${d.state}`);
+ $('#tkbody').replaceChildren(d.older_not_shown?el('p',{class:'note',textContent:`${d.older_not_shown} older comments are only on GitHub.`}):'',...d.messages.map(m=>el('div',{class:'msg'},el('b',{textContent:m.by}),el('small',{textContent:`  ${new Date(m.at).toLocaleString([],{dateStyle:'medium',timeStyle:'short'})}${m.where?', '+m.where:''}`}),el('p',{textContent:clean(m.text)||'No text'}))))}
+$('#tkback').onclick=()=>go(tkFrom);$('#tktext').oninput=()=>{unsent[tk.repo+tk.n]=$('#tktext').value};
+$('#tksend').onclick=async()=>{const at=tk,r=await busy($('#tksend'),$('#tkmsg'),'Posting',()=>api().comment(at.repo,at.n,$('#tktext').value));if(r){delete unsent[at.repo+at.n];$('#tktext').value='';$('#tkmsg').textContent='Posted';drawTalk()}};
+
+/* publish */
+async function count(){const r=await api().waiting();if(!r.ok)return;const n=r.data.comments.length+r.data.work.filter(w=>w.state==='ready').length,b=document.querySelector('[data-v=publish]');b.replaceChildren('Publish',n?el('span',{class:'n',textContent:n}):'');return r.data}
+async function publish(){const d=await count();if(!d)return;$('#pbsum').textContent='Nothing here is on GitHub until you press a yellow button.';
+ $('#pbbody').replaceChildren(el('h2',{textContent:'Comments'}),...(d.comments.length?d.comments.map(commentCard):[el('p',{class:'note',textContent:'No comments waiting. When your AI prepares one, you can edit and post it here.'})]),
+  el('h2',{textContent:'Code'}),...(d.work.length?d.work.map(workCard):[el('p',{class:'note',textContent:'No code yet. Press Get the code on an issue, or ask your AI to work on one.'})]))}
+$('#pbgo').onclick=publish;
+function commentCard(c){const t=el('textarea',{value:c.text,rows:6}),m=el('span',{class:'ms'}),b=el('button',{class:'go',textContent:'Post comment'}),card=el('div',{class:'card'},el('small',{textContent:`${c.repo}#${c.number}`}),t,el('div',{class:'acts'},b,el('button',{textContent:'Read the conversation',onclick:()=>talk(c.repo,c.number)}),el('button',{textContent:'Discard',onclick:async()=>{await api().discard(c.id);card.remove();count()}}),m));
+ t.setAttribute('aria-label','Comment on '+c.repo+'#'+c.number);b.onclick=async()=>{const r=await busy(b,m,'Posting',()=>api().comment(c.repo,c.number,t.value,c.id));if(r){card.replaceChildren('Posted. ',ext(r,'See it on GitHub'));count()}};return card}
+const STATE={open:'Downloaded, not finished',ready:'Ready for you to check',published:'Published',sending:'Publishing was interrupted, check GitHub'};
+function workCard(w){const out=el('div'),m=el('span',{class:'ms'}),rv=el('button',{textContent:'Review changes'}),card=el('div',{class:'card'},el('b',{textContent:w.title||`${w.repo}#${w.number}`}),el('br'),el('small',{textContent:`${w.repo}#${w.number}, branch ${w.branch}. ${STATE[w.state]||w.state}. ${w.folder}`}),
+ el('div',{class:'acts'},rv,el('button',{textContent:'Open folder',onclick:()=>api().open_folder(w.folder)}),w.url?el('button',{textContent:'See pull request',onclick:()=>api().open_url(w.url)}):null,el('button',{textContent:'Take off the list',title:'The files stay on your PC',onclick:async()=>{await api().hide_work(w.folder);publish()}}),m),out);
+ rv.onclick=async()=>{const r=await busy(rv,m,'Comparing with the project',()=>api().review(w.folder));if(r){m.textContent='';out.replaceChildren(...reviewBox(r,out))}};return card}
+function reviewBox(r,out){if(!r.files.length)return[el('p',{class:'note',textContent:'Nothing has changed in this folder yet.'})];
+ const ti=el('input',{value:r.title}),bo=el('textarea',{value:r.body,rows:7}),pre=el('pre',{tabIndex:0}),m=el('span',{class:'ms'});ti.setAttribute('aria-label','Title');bo.setAttribute('aria-label','Description');
+ for(const l of r.diff.split('\n'))pre.append(el('span',{class:l.startsWith('+')?'add':l.startsWith('-')?'del':l.startsWith('@@')?'hunk':'',textContent:l+'\n'}));
+ const send=(label,pr,cls)=>{const b=el('button',{class:cls,textContent:label});b.disabled=r.blocked.length>0;b.onclick=async()=>{const all=[...out.querySelectorAll('button')];all.forEach(x=>x.disabled=true);const d=await busy({},m,'Pushing to GitHub',()=>api().publish(r.folder,r.tree,ti.value,bo.value,pr));if(d){out.replaceChildren(el('p',{},(d.opened?'Pull request opened. ':'Code pushed. '),ext(d.url,'See it on GitHub')));count()}else all.forEach(x=>x.disabled=false)};return b};
+ return[...(r.blocked.length?[el('div',{class:'warnbox',style:'border-color:var(--red);color:var(--red)'},el('p',{textContent:'This cannot be published:'}),...r.blocked.map(x=>el('p',{textContent:x})))]:[]),
+  ...(r.warnings.length?[el('div',{class:'warnbox'},el('p',{textContent:'Check before you publish:'}),...r.warnings.map(x=>el('p',{textContent:x})))]:[]),
+  el('label',{class:'note',textContent:r.url?'Commit message':'Title'}),ti,...(r.url?[]:[el('label',{class:'note',textContent:'Description'}),bo]),
+  el('p',{class:'note',textContent:`${r.files.length} changed ${r.files.length===1?'file':'files'}${r.cut?'. The list below is cut short, so open the folder to see everything':''}`}),pre,
+  el('div',{class:'acts'},...(r.url?[send('Push to my pull request',false,'go')]:[send('Push and open pull request',true,'go'),send('Only push the code',false,'')]),m)]}
+
 let prdata=null,all=false;
 function drawPrs(){const l=prdata.prs.filter(p=>all||p.needs.length);$('#prsum').textContent=`${prdata.needing_action} of ${prdata.open} open pull requests need you`;$('#prall').textContent=all?'Show only those that need me':'Show all';
- $('#prlist').replaceChildren(...l.map(p=>el('div',{class:'row'},ext(p.url,p.title),side('opened '+p.opened,copyBtn('pr',p)),el('small',{textContent:`${p.pr}, checks: ${p.checks}`}),...p.needs.map(n=>el('div',{class:'need',textContent:n})))))}
+ $('#prlist').replaceChildren(...l.map(p=>el('div',{class:'row'},ext(p.url,p.title),el('span',{class:'ms',textContent:'opened '+p.opened}),el('small',{textContent:`${p.pr}, checks: ${p.checks}`}),...p.needs.map(n=>el('div',{class:'need',textContent:n})),el('div',{class:'acts'},talkBtn(...split(p.pr)),workBtn(...split(p.pr)),copyBtn('pr',p)))))}
 const prs=force=>showThenRefresh('prs',force,$('#prgo'),$('#prsum'),'Reading your pull requests from GitHub',d=>{prdata=d;drawPrs()},()=>api().prs());
 $('#prgo').onclick=()=>prs(true);$('#prall').onclick=()=>{all=!all;if(prdata)drawPrs()};
 $('#issues form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,d=await busy(f.querySelector('button'),$('#issum'),`Checking ${f.count.value} issues for claims and pull requests`,()=>api().issues(f.labels.value,f.language.value,f.words.value,f.count.value,f.fresh.checked));if(!d)return;
@@ -136,8 +187,8 @@ function drawIssues(){const sv=$('#which').value==='saved';isdata=sv?{free:saved
  let l=d.free.filter(i=>i.stars>=min&&!hidden.includes(i.issue.split('#')[0])&&!(noai&&i.rules.some(r=>r.rule==='no-ai')));
  if(by==='stars')l.sort((a,b)=>b.stars-a.stars);else if(by!=='match')l.sort((a,b)=>b[by].localeCompare(a[by]));
  $('#issum').textContent=sv?`${d.free.length} saved results, free when last checked`+(l.length<d.free.length?`. Showing ${l.length} after your filters.`:''):!d.checked?'Nothing new. You have already searched every match, so try other words or a different label.':d.free.length?`${d.free.length} free, out of ${d.checked} checked`+(l.length<d.free.length?`. Showing ${l.length} after your filters.`:''):`None free out of ${d.checked} checked. Try another label or language.`;
- $('#islist').replaceChildren(...l.map(i=>{const repo=i.issue.split('#')[0],h=el('button',{textContent:'Hide project',title:'Leave '+repo+' out of searches',onclick:()=>setHidden([...hidden,repo])}),s=side(i.stars+(i.stars===1?' star':' stars'),copyBtn('issue',i));s.append(h);
-  return el('div',{class:'row'},ext(i.url,i.title),s,el('small',{textContent:`${i.issue}, opened ${i.created}${i.checked?', checked '+i.checked:''}, last push ${i.last_push}, ${i.labels.join(', ')}${i.has_guide?'':', no contributing guide found'}`}),...i.rules.map(r=>el('div',{class:'rule'+(r.rule==='no-ai'?' stop':'')},el('b',{textContent:r.badge}),r.quote)))}));
+ $('#islist').replaceChildren(...l.map(i=>{const repo=i.issue.split('#')[0],h=el('button',{textContent:'Hide project',title:'Leave '+repo+' out of searches',onclick:()=>setHidden([...hidden,repo])}),s=el('span',{class:'ms',textContent:i.stars+(i.stars===1?' star':' stars')});
+  return el('div',{class:'row'},ext(i.url,i.title),s,el('small',{textContent:`${i.issue}, opened ${i.created}${i.checked?', checked '+i.checked:''}, last push ${i.last_push}, ${i.labels.join(', ')}${i.has_guide?'':', no contributing guide found'}`}),...i.rules.map(r=>el('div',{class:'rule'+(r.rule==='no-ai'?' stop':'')},el('b',{textContent:r.badge}),r.quote)),el('div',{class:'acts'},talkBtn(...split(i.issue)),workBtn(...split(i.issue)),copyBtn('issue',i),h))}));
  $('#hid').replaceChildren(...(hidden.length?['Hidden projects, click to show again:',...hidden.map(r=>el('button',{textContent:r,onclick:()=>setHidden(hidden.filter(x=>x!==r))}))]:[]))}
 for(const id of ['which','sort','minstars','noai'])$('#'+id).oninput=drawIssues;
 const stats=force=>showThenRefresh('stats',force,$('#stgo'),$('#stsum'),'Counting your pull requests',drawStats,()=>api().stats());
@@ -147,5 +198,5 @@ function drawStats(d){$('#stsum').textContent='Pull requests to other people\u20
   el('table',{},el('thead',{},el('tr',{},...['Project','Stars','Merged','Open','Closed'].map(h=>el('th',{textContent:h,scope:'col'})))),el('tbody',{},...d.projects.map(p=>el('tr',{},el('td',{},ext('https://github.com/'+p.project,p.project)),num(p.stars),num(p.merged),num(p.open),num(p.closed))))))}
 $('#stgo').onclick=()=>stats(true);
 Object.keys(AREAS).forEach(target);layout();
-window.addEventListener('pywebviewready',()=>{api().ready();api().hidden().then(h=>{hidden=h;loadSaved()});watch()});
+window.addEventListener('pywebviewready',()=>{api().ready();count();api().hidden().then(h=>{hidden=h;loadSaved()});watch()});
 </script></body></html>

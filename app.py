@@ -26,10 +26,28 @@ k32.SetEvent.argtypes = [ctypes.c_void_p]
 k32.WaitForSingleObject.argtypes = [ctypes.c_void_p, ctypes.c_uint]
 
 
+_loading = threading.Lock()
+
+
+def modules():
+    """Loaded after start so the window opens without waiting for the MCP library.
+
+    One thread at a time: these import each other's libraries, and loading them from several
+    threads at once can deadlock.
+    """
+    with _loading:
+        import notify
+        import pr_helper
+        import work
+        return pr_helper, work, notify
+
+
 def tools():
-    # Loaded after start so the window opens without waiting for the MCP library.
-    import pr_helper
-    return pr_helper
+    return modules()[0]
+
+
+def work():
+    return modules()[1]
 
 
 def answer(fn):
@@ -95,7 +113,7 @@ def warm_up():
     import results
     ahead.prepare((("good first issue",), "", "", 20))
     # __wrapped__ keeps this off the live feed: nobody asked for it.
-    for key, load in (("prs", pr.my_prs.__wrapped__), ("stats", pr.my_stats.__wrapped__)):
+    for key, load in (("inbox", work().inbox.__wrapped__), ("prs", pr.my_prs.__wrapped__), ("stats", pr.my_stats.__wrapped__)):
         try:
             saved = results.cache(key)
             if not saved or saved["age"] > 60:
@@ -163,6 +181,39 @@ class Api:
             store.put(hidden=[str(p) for p in projects])
         return store.get("hidden", [])
 
+    def inbox(self):
+        return answer(lambda: work().inbox())
+
+    def mark_read(self, thread, url, updated):
+        return answer(lambda: work().mark_read(thread, url, updated))
+
+    def talk(self, repo, number):
+        return answer(lambda: work().read_conversation(repo, number))
+
+    def comment(self, repo, number, text, draft=None):
+        return answer(lambda: work().post_comment(repo, number, text, draft))
+
+    def discard(self, draft):
+        return answer(lambda: work().discard_draft(draft))
+
+    def start_work(self, repo, number):
+        return answer(lambda: work().start_work(repo, number))
+
+    def waiting(self):
+        return answer(lambda: work().waiting())
+
+    def review(self, folder):
+        return answer(lambda: work().review(folder))
+
+    def publish(self, folder, tree, title, body, open_pr):
+        return answer(lambda: work().publish(folder, tree, title, body, bool(open_pr)))
+
+    def hide_work(self, folder):
+        return answer(lambda: work().hide_work(folder))
+
+    def open_folder(self, folder):
+        return answer(lambda: os.startfile(work().item(folder)["folder"]))
+
     def request_text(self, kind, item):
         return answer(lambda: (handoff.for_issue if kind == "issue" else handoff.for_pr)(item))
 
@@ -216,6 +267,7 @@ def main():
         return False
 
     def start():
+        threading.Thread(target=listen, daemon=True).start()
         import pystray
 
         def quit_app(icon, _):
@@ -223,15 +275,29 @@ def main():
             icon.stop()
             window.destroy()
 
-        import notify
-
         def enabled(_=None):
             return not store.get("off")
 
         def toggle(icon, _):
             store.put(off=enabled())
 
+        def watch_drafts(icon):
+            """Say so when the AI has prepared something, unless Patchbay is where it was prepared."""
+            last = max((e["id"] for e in activity.read(0)), default=0)
+            while not quitting.wait(2):
+                try:
+                    events = activity.read(last)
+                except activity.sqlite3.Error:
+                    continue  # busy: look again in a moment
+                for e in events:
+                    last = e["id"]
+                    if e["source"] == "ai" and e["kind"] == "end" and e["ok"] and e["tool"] in ("draft_comment", "draft_pull_request"):
+                        what = "A comment" if e["tool"] == "draft_comment" else "A pull request"
+                        if enabled():
+                            icon.notify(f"{what} is ready for you to check in Patchbay, under Publish.", "Your AI prepared something")
+
         def watch_prs(icon):
+            notify = modules()[2]
             while not quitting.wait(notify_every):
                 if not enabled():
                     continue
@@ -248,7 +314,7 @@ def main():
             pystray.MenuItem("Quit", quit_app)))
         icon.run_detached()
         threading.Thread(target=watch_prs, args=(icon,), daemon=True).start()
-        threading.Thread(target=listen, daemon=True).start()
+        threading.Thread(target=watch_drafts, args=(icon,), daemon=True).start()
 
     window.events.closing += closing
     window.events.before_show += lambda: dark_title(window)

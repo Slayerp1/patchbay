@@ -17,6 +17,7 @@ def for_issue(i: dict) -> str:
         steps.append("The project may not accept AI-written work. Read that rule in full, and if it applies, stop and tell me.")
     if "ask-first" in ids:
         steps.append("The project may want contributors to ask first. Draft the comment and show it to me before posting it.")
+    steps.append("Get the code with the pr-helper start_work tool if you have it. Otherwise clone the project yourself.")
     steps.append("Reproduce the problem or confirm what is missing before changing anything.")
     steps.append("Make the smallest change that solves it, with a test that fails without the change.")
     steps.append("Run the project's full tests and linters and show me the results.")
@@ -24,7 +25,7 @@ def for_issue(i: dict) -> str:
         steps.append("Leave AI credit lines such as Co-Authored-By out of the commits and the description.")
     if "sign-off" in ids:
         steps.append("Check what sign-off or CLA is needed, and ask me before signing anything in my name.")
-    steps.append("Show me the change and the pull request text. Open the pull request only after I say yes.")
+    steps.append("Hand it over with draft_pull_request, so I can check and publish it in Patchbay. Without that tool, show me the change and the text, and open nothing until I say yes.")
     return "\n".join(lines + [f"{n}. {s}" for n, s in enumerate(steps, 1)] + ["", OTHERS])
 
 
@@ -35,5 +36,5 @@ def for_pr(p: dict) -> str:
         "What it seems to need:"] + [f"- {quoted(n)}" for n in needs] + ["",
         "1. Read the whole conversation, the reviews and the failing check logs. The notes above are cut short.",
         "2. Tell me what is really being asked for, and whether a failing check is caused by my change.",
-        "3. Make the fix on my existing branch and run the project's tests.",
-        "4. Show me the change and a draft reply. Push and reply only after I say yes.", "", OTHERS])
+        "3. Get my branch with the pr-helper start_work tool if you have it, make the fix and run the project's tests.",
+        "4. Hand over with draft_pull_request and draft_comment, so I can check and send them in Patchbay. Without those tools, show me both and send nothing until I say yes.", "", OTHERS])

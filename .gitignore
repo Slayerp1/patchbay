@@ -4,3 +4,4 @@ Patchbay/
 *.db
 *.db-*
 state.json*
+work/

@@ -1,6 +1,6 @@
 # Patchbay
 
-Find open-source issues that are really free, follow your pull requests, and watch your AI assistant do both live.
+One place for fixing open source: find issues that are really free, work on them with your AI, read replies, and publish the result.
 
 ![The Live screen, with cables lighting up as the AI calls GitHub](docs/live.png)
 
@@ -9,12 +9,14 @@ Patchbay has two parts that share the same code:
 - **pr-helper**, an MCP server that gives any MCP-capable AI app GitHub tools. It works in the background with no window.
 - **Patchbay**, a Windows app that shows every tool call as it happens and lets you use the same tools by hand.
 
-Both only read from GitHub. Neither one comments, pushes or opens pull requests.
+**Your AI cannot send anything with these tools.** It can prepare comments and code, and they wait in Patchbay until you check them and press the button.
 
 ## What it does
 
 - **Finds free issues.** GitHub's own filters miss many taken issues. Patchbay also reads claim comments and searches open pull requests that mention the issue.
 - **Shows project rules first.** Badges such as "AI not allowed", "No AI credit in commits", "Ask first" and "Sign-off or CLA" each quote the sentence they came from. This is pattern matching and it can miss a rule or misread one, so read the guide too.
+- **Collects your inbox.** Replies on your pull requests and your GitHub notifications in one list, with the full conversation and a reply box.
+- **Publishes code safely.** See every changed line, then push to your fork and open the pull request with one click. It refuses files that look like passwords or keys, refuses code that changed after you reviewed it, and commits with your GitHub no-reply address.
 - **Remembers searches.** Results are saved, and a repeated search skips issues you have already checked. Export them for Excel as a CSV file.
 - **Tells you what your pull requests need:** failing checks, conflicts, requested changes, unanswered replies.
 - **Notifies you** when a pull request is merged, closed, answered or starts failing, while the app is open or in the tray.
@@ -27,7 +29,7 @@ Both only read from GitHub. Neither one comments, pushes or opens pull requests.
 
 You need Windows 10 or 11 and a GitHub account.
 
-1. Install the [GitHub CLI](https://cli.github.com), open a terminal and run `gh auth login`.
+1. Install the [GitHub CLI](https://cli.github.com), open a terminal and run `gh auth login`. To work on code you also need [Git](https://git-scm.com).
 2. Download `Patchbay-windows.zip` from the [latest release](https://github.com/Slayerp1/patchbay/releases/latest) and extract all of it.
 3. Open `Patchbay.exe` in the `Patchbay` folder. Keep it next to its `_internal` folder.
 
@@ -36,8 +38,10 @@ The EXE is not signed, so Windows may show an "unknown publisher" warning. You c
 | Screen | How to use it |
 |---|---|
 | **Live** | Shows each call as it happens. AI calls appear once you connect your AI (below). |
+| **Inbox** | Read replies and notifications, and answer them. |
 | **Pull requests** | Lists your open pull requests that need something from you. |
 | **Find issues** | Choose labels, a language and how many to check, then press Find issues. Results save by themselves. Export for Excel is at the bottom of the list. |
+| **Publish** | Check, edit and send the comments and code that are waiting. Only the yellow buttons send. |
 | **Stats** | Counts what was merged, and where. |
 
 Closing the window hides it to the tray. Right-click the tray icon to quit or to turn notifications off.
@@ -82,10 +86,13 @@ AI apps that only run in a browser usually cannot start a program on your PC. Wi
 | `contribution_rules` | What does this project expect? |
 | `my_prs` | Which of my pull requests need me? |
 | `my_stats` | How many were merged, and where? |
+| `inbox`, `read_conversation` | What did people say to me? |
+| `start_work` | Download the code for this issue, or for my pull request. |
+| `draft_comment`, `draft_pull_request` | Prepare this for me to check and send. |
 
 ## Your data
 
-Everything stays on your PC, in the folder that contains the `Patchbay` folder: `activity.db` holds recent calls and saved results, `state.json` holds settings. The only service contacted is GitHub, through your own `gh` login.
+Everything stays on your PC, in the folder that contains the `Patchbay` folder: `activity.db` holds recent calls and saved results, `state.json` holds settings, and `work` holds downloaded projects. The only service contacted is GitHub, through your own `gh` login.
 
 ## Tests
 

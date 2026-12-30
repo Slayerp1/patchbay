@@ -1,6 +1,7 @@
 """PR Helper: an MCP server that finds open-source issues worth fixing and tracks your pull requests.
 
-Read-only: it never comments, forks, pushes or opens anything. Uses the signed-in `gh` CLI.
+The tools never send anything to GitHub. Comments and code are prepared as drafts (see work.py) and
+only go out when the person presses a button in Patchbay. Uses the signed-in `gh` CLI.
 """
 import datetime
 import json
@@ -76,6 +77,21 @@ def graphql(query: str, about: str = "Asking GitHub", area: str = "issues", **va
     if "error" in answer:
         raise ToolError(f"GitHub: {answer['error']}")
     return answer["data"]
+
+
+def rest(method: str, path: str, data: dict | None = None, about: str = "Asking GitHub", area: str = "issues"):
+    try:
+        with activity.step(area, about):
+            status, answer = github.rest(method, path, data, lambda: gh("auth", "token", about="Signing in").strip())
+    except (OSError, HTTPException):
+        if method == "GET":
+            raise ToolError("GitHub could not be reached.") from None
+        raise ToolError("The connection dropped while sending. It may have gone through: check on GitHub before trying again.") from None
+    if status >= 400:
+        answer = answer or {}
+        more = "; ".join(e.get("message", "") for e in answer.get("errors", []) if isinstance(e, dict))
+        raise ToolError(f"GitHub refused ({status}): {answer.get('message', '')} {more}".strip())
+    return answer
 
 
 def check_repo(repo: str) -> str:
@@ -380,4 +396,6 @@ def my_stats() -> dict:
 
 
 if __name__ == "__main__":
-    mcp.run()
+    import pr_helper  # the same module object that `work` adds its tools to
+    import work  # noqa: F401
+    pr_helper.mcp.run()
