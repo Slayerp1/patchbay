@@ -5,10 +5,12 @@ fallback when a direct connection fails, for example behind a proxy. The token i
 """
 import http.client
 import json
+import threading
 from collections import deque
 
-_idle = deque(maxlen=30)
+_idle = deque(maxlen=60)
 _token = None
+remaining = None  # points left this hour, from GitHub's last answer
 
 
 def _send(method: str, path: str, body: bytes | None, token: str, once: bool = False) -> tuple[int, bytes]:
@@ -24,6 +26,9 @@ def _send(method: str, path: str, body: bytes | None, token: str, once: bool = F
                                              "Accept": "application/vnd.github+json", "Content-Type": "application/json"})
             r = con.getresponse()
             out = r.status, r.read()
+            if path == "/graphql" and (left := r.getheader("x-ratelimit-remaining") or "").isdigit():
+                global remaining
+                remaining = int(left)
         except (http.client.HTTPException, OSError):
             con.close()
             if not reused:
@@ -31,6 +36,19 @@ def _send(method: str, path: str, body: bytes | None, token: str, once: bool = F
             continue  # GitHub had closed that idle connection; try the next one
         _idle.append(con)
         return out
+
+
+def warm(count: int) -> None:
+    """Open connections before they are needed; each takes about 0.1 seconds."""
+    def connect():
+        con = http.client.HTTPSConnection("api.github.com", timeout=30)
+        try:
+            con.connect()
+            _idle.append(con)
+        except OSError:
+            pass  # offline: the first request reports it
+    for _ in range(count - len(_idle)):
+        threading.Thread(target=connect, daemon=True).start()
 
 
 def _signed(method: str, path: str, body: bytes | None, get_token, once: bool = False) -> tuple[int, bytes]:

@@ -80,11 +80,11 @@ def test_hidden_projects_are_left_out(monkeypatch):
     seen = []
     def fake(query, about="", area="", **v):
         seen.append(v.get("q", ""))
-        return {"search": {"pageInfo": {"hasNextPage": False, "endCursor": "x"},
-                           "nodes": [{"number": 1, "repository": {"nameWithOwner": r}} for r in ("a/a", "b/b")]}}
+        return {"viewer": {"login": "me"}, "search": {"pageInfo": {"hasNextPage": False, "endCursor": "x"},
+                           "nodes": [{"number": 1, "title": "T", "repository": {"nameWithOwner": r}} for r in ("a/a", "b/b")]}}
     monkeypatch.setattr(p, "graphql", fake)
     monkeypatch.setattr(p, "whoami", lambda: ("me", 0))
-    monkeypatch.setattr(p, "inspect", lambda repo, n, me: {"issue": repo, "free": True})
+    monkeypatch.setattr(p, "inspect", lambda repo, n, me, *a: {"issue": repo, "free": True})
     p.store.put(hidden=["a/a"])
     assert [x["issue"] for x in p.find_issues()["free"]] == ["b/b"] and "-repo:a/a" in seen[0]
     p.store.put(hidden=[])
@@ -93,11 +93,11 @@ def test_second_search_gives_new_issues_and_results_are_saved(monkeypatch):
     p.results.clear()
     def fake(query, about="", area="", q="", c="0"):
         start = int(c)
-        return {"search": {"pageInfo": {"hasNextPage": start < 200, "endCursor": str(start + 100)},
-                           "nodes": [{"number": n, "repository": {"nameWithOwner": "a/b"}} for n in range(start, start + 100)]}}
+        return {"viewer": {"login": "me"}, "search": {"pageInfo": {"hasNextPage": start < 200, "endCursor": str(start + 100)},
+                           "nodes": [{"number": n, "title": "T", "repository": {"nameWithOwner": "a/b"}} for n in range(start, start + 100)]}}
     monkeypatch.setattr(p, "graphql", fake)
     monkeypatch.setattr(p, "whoami", lambda: ("me", 0))
-    monkeypatch.setattr(p, "inspect", lambda repo, n, me: {"issue": f"{repo}#{n}", "free": n % 2 == 0})
+    monkeypatch.setattr(p, "inspect", lambda repo, n, me, *a: {"issue": f"{repo}#{n}", "free": n % 2 == 0})
     runs = [{x["issue"] for x in p.find_issues(limit=90, skip_seen=True)["free"]} for _ in range(4)]
     assert [len(r) for r in runs] == [45, 45, 45, 15]
     assert len(set.union(*runs)) == 150 == len(p.results.saved())

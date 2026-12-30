@@ -33,14 +33,17 @@ CLAIM = re.compile(
     re.I | re.M,
 )
 RULE_FIELDS = " ".join(f'f{i}:object(expression:"HEAD:{path}"){{... on Blob{{text}}}}' for i, path in enumerate(rules.FILES + rules.AGENT_FILES))
+# 50 at a time: GitHub needs much longer for 100, and few projects have that many.
+OPEN_PRS = """pullRequests(first:50%s,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}){
+  totalCount pageInfo{endCursor} nodes{url title body headRefName author{login}}}"""
 ISSUE_FIELDS = """
  nameWithOwner isArchived stargazerCount pushedAt
- pullRequests(first:100,states:OPEN,orderBy:{field:CREATED_AT,direction:DESC}){totalCount nodes{url title body headRefName author{login}}}
+ """ + OPEN_PRS % "" + """
  issue(number:%d){title url state locked createdAt assignees(first:5){nodes{login}} labels(first:20){nodes{name}}
   comments(last:50){totalCount nodes{body createdAt author{login __typename}}}
   timelineItems(last:50,itemTypes:[CROSS_REFERENCED_EVENT,CONNECTED_EVENT]){nodes{
    ... on CrossReferencedEvent{source{... on PullRequest{url state author{login}}}}
-   ... on ConnectedEvent{subject{... on PullRequest{url state author{login}}}}}}}""" + RULE_FIELDS
+   ... on ConnectedEvent{subject{... on PullRequest{url state author{login}}}}}}}"""
 
 
 PR_FIELDS = """id number title url createdAt isDraft mergeable reviewDecision repository{nameWithOwner}
@@ -186,14 +189,20 @@ def pace(count: int) -> dict:
     return out
 
 
-def fetch(repo: str, number: int) -> dict:
+def fetch(repo: str, number: int, with_rules: bool = True) -> dict:
     owner, name = check_repo(repo).split("/")
-    q = "query($o:String!,$n:String!){repository(owner:$o,name:$n){" + ISSUE_FIELDS % int(number) + "}}"
-    return graphql(q, f"Checking {repo}#{number}", o=owner, n=name)["repository"]
+    q = "query($o:String!,$n:String!){repository(owner:$o,name:$n){" + ISSUE_FIELDS % int(number) + (RULE_FIELDS if with_rules else "") + "}}"
+    found = graphql(q, f"Checking {repo}#{number}", o=owner, n=name)["repository"]
+    prs = found["pullRequests"]
+    if prs["totalCount"] > 50:
+        q = "query($o:String!,$n:String!,$c:String!){repository(owner:$o,name:$n){" + OPEN_PRS % ",after:$c" + "}}"
+        more = graphql(q, f"Reading more pull requests of {repo}", o=owner, n=name, c=prs["pageInfo"]["endCursor"])
+        prs["nodes"] += more["repository"]["pullRequests"]["nodes"]
+    return found
 
 
-def inspect(repo: str, number: int, me: str) -> dict:
-    return judge(fetch(repo, number), int(number), me)
+def inspect(repo: str, number: int, me: str, with_rules: bool = True) -> dict:
+    return judge(fetch(repo, number, with_rules), int(number), me)
 
 
 @mcp.tool()
@@ -208,8 +217,21 @@ def check_issue(repo: str, number: int) -> dict:
     return {**judge(data, int(number), me), **pace(today)}
 
 
-def search_issues(labels: list[str] | None, language: str, keywords: str, limit: int, skip_seen: bool) -> tuple[list, int]:
-    """Search and check issues without saving them. Returns the checked issues and today's PR count."""
+def newest(label: str, language: str) -> tuple[str, list]:
+    """The signed-in user and the 100 latest open issues for one label and language, for the index."""
+    q = f'is:issue is:open no:assignee archived:false -linked:pr sort:updated-desc label:"{label}"'
+    if language:
+        q += f' language:"{language}"'
+    d = graphql("query($q:String!){viewer{login} search(type:ISSUE,first:100,query:$q){nodes{... on Issue{"
+                "number title repository{nameWithOwner}}}}}", "Updating the issue list", "search", q=q)
+    return d["viewer"]["login"], [(n["repository"]["nameWithOwner"], n["number"], n["title"]) for n in d["search"]["nodes"] if n]
+
+
+def search_issues(labels: list[str] | None, language: str, keywords: str, limit: int, skip_seen: bool, progress=None) -> tuple[list, int]:
+    """Search and check issues without saving them. Returns the checked issues and today's PR count.
+
+    progress: told about the list of issues, then about each check as it finishes.
+    """
     limit = max(1, min(limit, 100))
     q = "is:issue is:open no:assignee archived:false -linked:pr sort:updated-desc"
     for label in labels or ["good first issue"]:
@@ -220,27 +242,54 @@ def search_issues(labels: list[str] | None, language: str, keywords: str, limit:
     q += "".join(f" -repo:{r}" for r in hidden[-15:]) + " " + keywords
     old = results.seen() if skip_seen else set()
 
+    me = None
+
     def search():
-        found, cursor, more = [], {}, True
+        nonlocal me
+        found, cursor, more = {}, {}, True
         while more and len(found) < limit:
-            s = graphql("query($q:String!,$c:String){search(type:ISSUE,first:%d,after:$c,query:$q){pageInfo{hasNextPage endCursor}"
-                        " nodes{... on Issue{number repository{nameWithOwner}}}}}" % (min(100, limit + 30) if skip_seen else limit),
-                        "Searching issues", "search", q=q, **cursor)["search"]
-            page = [(n["repository"]["nameWithOwner"], n["number"]) for n in s["nodes"] if n]
-            found += [f for f in page if f[0] not in hidden and f"{f[0]}#{f[1]}" not in old and f not in found]
+            d = graphql("query($q:String!,$c:String){viewer{login} search(type:ISSUE,first:%d,after:$c,query:$q){pageInfo{hasNextPage endCursor}"
+                        " nodes{... on Issue{number title repository{nameWithOwner}}}}}" % (min(100, limit + 30) if skip_seen else limit),
+                        "Searching issues", "search", q=q, **cursor)
+            me, s = d["viewer"]["login"], d["search"]
+            for n in filter(None, s["nodes"]):
+                repo = n["repository"]["nameWithOwner"]
+                if repo not in hidden and f"{repo}#{n['number']}" not in old:
+                    found.setdefault((repo, n["number"]), n["title"])
             more = skip_seen and s["pageInfo"]["hasNextPage"]
             cursor = {"c": s["pageInfo"]["endCursor"]}
-        return found[:limit]
+        return dict(list(found.items())[:limit])
 
-    found, (me, today) = activity.pmap(lambda f: f(), [search, whoami], 2)
+    def check_all():
+        nonlocal me
+        ready = progress.from_index(old) if progress else None
+        if ready:
+            me, found = ready
+        else:
+            found = search()
+        if progress:
+            progress.on_list([(f"{repo}#{number}", title) for (repo, number), title in found.items()])
+        known = results.rules({repo for repo, _ in found})
 
-    def safe(item):
-        try:
-            return inspect(*item, me)
-        except Exception as e:
-            return {"issue": f"{item[0]}#{item[1]}", "error": str(e)[-200:]}
+        def check(item):
+            repo, number = item
+            if progress:
+                progress.check_wanted()
+            try:
+                r = inspect(repo, number, me, repo not in known)
+                r.update(known.get(repo, {}))
+            except Exception as e:
+                r = {"issue": f"{repo}#{number}", "error": str(e)[-200:]}
+            if progress:
+                progress.on_check({**r, "issue": f"{repo}#{number}"})
+            return r
 
-    checked = activity.pmap(safe, found, WORKERS)
+        checked = activity.pmap(check, found, WORKERS)
+        results.save_rules({repo: {"rules": r["rules"], "has_guide": r["has_guide"]}
+                            for (repo, _), r in zip(found, checked) if repo not in known and "rules" in r})
+        return checked
+
+    checked, (_, today) = activity.pmap(lambda f: f(), [check_all, whoami], 2)
     return checked, today
 
 

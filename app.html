@@ -39,6 +39,7 @@ section{position:absolute;inset:0;overflow:auto;padding:20px}section[hidden]{dis
 .row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;border-bottom:1px solid var(--line);align-items:start}
 .row a{color:var(--ink);text-decoration:none;cursor:pointer;font-weight:600;overflow-wrap:anywhere}.row a:hover{text-decoration:underline}
 .row small{color:var(--dim);font-size:13px;grid-column:1/-1}.row .need{grid-column:1/-1;font-size:14px;color:var(--amber);overflow-wrap:anywhere}
+.row.wait{color:var(--dim)}
 .note{color:var(--dim);max-width:60ch}
 .warnbox{border:1px solid var(--amber);border-radius:6px;padding:9px 12px;margin:0 0 14px;color:var(--amber)}
 .bar label.tick{flex:2 1 260px;color:var(--ink);font-size:14px;padding-bottom:7px}.bar label.tick input{width:auto;margin:0 6px 0 0;accent-color:var(--amber)}
@@ -68,7 +69,7 @@ button.go{background:var(--amber);border-color:var(--amber);color:#1a1405;font-w
 <label for="tktext" class="note">Your comment</label><textarea id="tktext" rows="5"></textarea><div class="acts"><button id="tksend" class="go">Post comment</button><span id="tkmsg" class="ms" role="status"></span></div></section>
 <section id="publish" hidden><div class="bar"><p id="pbsum" role="status"></p><button id="pbgo">Refresh</button></div><div id="pbbody"></div></section>
 <section id="prs" hidden><div class="bar"><p id="prsum" role="status"></p><button id="prall">Show all</button><button id="prgo">Refresh</button></div><div id="prlist"></div></section>
-<section id="issues" hidden><form class="bar"><label>Labels, separated by commas<input name="labels" value="good first issue"></label><label>Language<input name="language" placeholder="python"></label>
+<section id="issues" hidden><form class="bar"><label>Labels, separated by commas<input name="labels" value="good first issue"></label><label>Language<input name="language" placeholder="python" list="langs" autocomplete="off"><datalist id="langs"></datalist></label>
 <label>Words to match<input name="words" placeholder="security"></label>
 <label>How many to check<select name="count"><option value="20">20 (fastest)</option><option value="50">50</option><option value="100">100 (slowest)</option></select></label>
 <label class="tick"><input name="fresh" type="checkbox" checked> Skip issues I already searched</label><button>Find issues</button></form><p id="pace" class="warnbox" role="alert" hidden></p><div class="bar" id="refine"><label>Show<select id="which"><option value="latest">Latest search</option><option value="saved">All saved results</option></select></label><label>Sort by<select id="sort"><option value="match">Recently updated</option><option value="stars">Most stars</option><option value="created">Newest issue</option><option value="last_push">Latest push</option></select></label>
@@ -175,20 +176,30 @@ function drawPrs(){const l=prdata.prs.filter(p=>all||p.needs.length);$('#prsum')
  $('#prlist').replaceChildren(...l.map(p=>el('div',{class:'row'},ext(p.url,p.title),el('span',{class:'ms',textContent:'opened '+p.opened}),el('small',{textContent:`${p.pr}, checks: ${p.checks}`}),...p.needs.map(n=>el('div',{class:'need',textContent:n})),el('div',{class:'acts'},talkBtn(...split(p.pr)),workBtn(...split(p.pr)),copyBtn('pr',p)))))}
 const prs=force=>showThenRefresh('prs',force,$('#prgo'),$('#prsum'),'Reading your pull requests from GitHub',d=>{prdata=d;drawPrs()},()=>api().prs());
 $('#prgo').onclick=()=>prs(true);$('#prall').onclick=()=>{all=!all;if(prdata)drawPrs()};
-$('#issues form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,d=await busy(f.querySelector('button'),$('#issum'),`Checking ${f.count.value} issues for claims and pull requests`,()=>api().issues(f.labels.value,f.language.value,f.words.value,f.count.value,f.fresh.checked));if(!d)return;
+$('#issues form').onsubmit=async ev=>{ev.preventDefault();const f=ev.target,n=++run;$('#which').value='latest';follow(n);const d=await busy(f.querySelector('button'),$('#issum'),`Checking ${f.count.value} issues for claims and pull requests`,()=>api().issues(f.labels.value,f.language.value,f.words.value,f.count.value,f.fresh.checked,n));run++;if(!d){drawIssues();return}
  latest=d;$('#which').value='latest';await loadSaved();$('#pace').hidden=!d.warning;$('#pace').textContent=d.warning||'';drawIssues()};
+// Show each issue as soon as its check finishes. Until then it is only listed as being checked, never as free.
+let run=0,typed=0;
+async function follow(n){let at=0;while(n===run){const p=await api().progress(n,at);if(n!==run)return;if(!p){await new Promise(r=>setTimeout(r,15));continue}
+ if(p.at>at&&!p.done&&$('#which').value==='latest'&&p.items.length){const ok=shown(p.items.filter(i=>i.result&&i.result.free).map(i=>i.result)),left=p.items.filter(i=>!i.result).length;
+  $('#issum').textContent=`Checked ${p.items.length-left} of ${p.items.length}`;
+  $('#islist').replaceChildren(...p.items.flatMap(i=>i.result?ok.includes(i.result)?[issueRow(i.result)]:[]:hidden.includes(i.issue.split('#')[0])?[]:[el('div',{class:'row wait'},el('span',{textContent:i.title}),el('span',{class:'ms',textContent:'Checking'}),el('small',{textContent:i.issue}))]))}
+ at=p.at;if(p.done)return}}
+$('#issues form').oninput=()=>{clearTimeout(typed);typed=setTimeout(()=>{const f=$('#issues form');if(f.fresh.checked)api().filters(f.labels.value,f.language.value,f.words.value,f.count.value)},250)};
 let isdata=null,hidden=[],latest=null,savedList=[];
 async function loadSaved(){savedList=await api().saved();$('#which').options[1].textContent=`All saved results (${savedList.length})`;$('#forget').hidden=$('#export').hidden=!savedList.length;if(!latest&&savedList.length)$('#which').value='saved';if(latest||savedList.length)drawIssues()}
 $('#export').onclick=async()=>{const r=await api().export();if(!r.ok||r.data)$('#issum').textContent=r.ok?`Exported ${r.data.count} saved results to ${r.data.path}`:'Could not export: '+r.error};
 $('#forget').onclick=async()=>{const b=$('#forget');if(b.dataset.sure){await api().forget();latest=null;b.dataset.sure='';b.textContent='Clear saved results';await loadSaved();$('#islist').replaceChildren();$('#issum').textContent='Saved results cleared. The next search starts from the top again.'}
  else{b.dataset.sure=1;b.textContent=`Click again to delete ${savedList.length} saved results`;setTimeout(()=>{b.dataset.sure='';b.textContent='Clear saved results'},4000)}};
 async function setHidden(l){hidden=await api().hidden(l);drawIssues()}
-function drawIssues(){const sv=$('#which').value==='saved';isdata=sv?{free:savedList}:latest;if(!isdata)return;if(sv&&!savedList.length){$('#islist').replaceChildren();$('#issum').textContent='Nothing saved yet. Every search is saved here by itself.';return}const by=$('#sort').value,min=+$('#minstars').value||0,noai=$('#noai').checked,d=isdata;
- let l=d.free.filter(i=>i.stars>=min&&!hidden.includes(i.issue.split('#')[0])&&!(noai&&i.rules.some(r=>r.rule==='no-ai')));
+function shown(l){const min=+$('#minstars').value||0,noai=$('#noai').checked;return l.filter(i=>i.stars>=min&&!hidden.includes(i.issue.split('#')[0])&&!(noai&&i.rules.some(r=>r.rule==='no-ai')))}
+function issueRow(i){const repo=i.issue.split('#')[0],h=el('button',{textContent:'Hide project',title:'Leave '+repo+' out of searches',onclick:()=>setHidden([...hidden,repo])}),s=el('span',{class:'ms',textContent:i.stars+(i.stars===1?' star':' stars')});
+  return el('div',{class:'row'},ext(i.url,i.title),s,el('small',{textContent:`${i.issue}, opened ${i.created}${i.checked?', checked '+i.checked:''}, last push ${i.last_push}, ${i.labels.join(', ')}${i.has_guide?'':', no contributing guide found'}`}),...i.rules.map(r=>el('div',{class:'rule'+(r.rule==='no-ai'?' stop':'')},el('b',{textContent:r.badge}),r.quote)),el('div',{class:'acts'},talkBtn(...split(i.issue)),workBtn(...split(i.issue)),copyBtn('issue',i),h))}
+function drawIssues(){const sv=$('#which').value==='saved';isdata=sv?{free:savedList}:latest;if(!isdata)return;if(sv&&!savedList.length){$('#islist').replaceChildren();$('#issum').textContent='Nothing saved yet. Every search is saved here by itself.';return}const by=$('#sort').value,d=isdata;
+ let l=shown(d.free);
  if(by==='stars')l.sort((a,b)=>b.stars-a.stars);else if(by!=='match')l.sort((a,b)=>b[by].localeCompare(a[by]));
  $('#issum').textContent=sv?`${d.free.length} saved results, free when last checked`+(l.length<d.free.length?`. Showing ${l.length} after your filters.`:''):!d.checked?'Nothing new. You have already searched every match, so try other words or a different label.':d.free.length?`${d.free.length} free, out of ${d.checked} checked`+(l.length<d.free.length?`. Showing ${l.length} after your filters.`:''):`None free out of ${d.checked} checked. Try another label or language.`;
- $('#islist').replaceChildren(...l.map(i=>{const repo=i.issue.split('#')[0],h=el('button',{textContent:'Hide project',title:'Leave '+repo+' out of searches',onclick:()=>setHidden([...hidden,repo])}),s=el('span',{class:'ms',textContent:i.stars+(i.stars===1?' star':' stars')});
-  return el('div',{class:'row'},ext(i.url,i.title),s,el('small',{textContent:`${i.issue}, opened ${i.created}${i.checked?', checked '+i.checked:''}, last push ${i.last_push}, ${i.labels.join(', ')}${i.has_guide?'':', no contributing guide found'}`}),...i.rules.map(r=>el('div',{class:'rule'+(r.rule==='no-ai'?' stop':'')},el('b',{textContent:r.badge}),r.quote)),el('div',{class:'acts'},talkBtn(...split(i.issue)),workBtn(...split(i.issue)),copyBtn('issue',i),h))}));
+ $('#islist').replaceChildren(...l.map(issueRow));
  $('#hid').replaceChildren(...(hidden.length?['Hidden projects, click to show again:',...hidden.map(r=>el('button',{textContent:r,onclick:()=>setHidden(hidden.filter(x=>x!==r))}))]:[]))}
 for(const id of ['which','sort','minstars','noai'])$('#'+id).oninput=drawIssues;
 const stats=force=>showThenRefresh('stats',force,$('#stgo'),$('#stsum'),'Counting your pull requests',drawStats,()=>api().stats());
@@ -198,5 +209,5 @@ function drawStats(d){$('#stsum').textContent='Pull requests to other people\u20
   el('table',{},el('thead',{},el('tr',{},...['Project','Stars','Merged','Open','Closed'].map(h=>el('th',{textContent:h,scope:'col'})))),el('tbody',{},...d.projects.map(p=>el('tr',{},el('td',{},ext('https://github.com/'+p.project,p.project)),num(p.stars),num(p.merged),num(p.open),num(p.closed))))))}
 $('#stgo').onclick=()=>stats(true);
 Object.keys(AREAS).forEach(target);layout();
-window.addEventListener('pywebviewready',()=>{api().ready();count();api().hidden().then(h=>{hidden=h;loadSaved()});watch()});
+window.addEventListener('pywebviewready',()=>{api().ready();count();api().languages().then(l=>$('#langs').append(...l.map(value=>el('option',{value}))));api().hidden().then(h=>{hidden=h;loadSaved()});watch()});
 </script></body></html>

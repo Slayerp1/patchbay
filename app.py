@@ -9,14 +9,15 @@ import sys
 import threading
 import time
 import webbrowser
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import webview
 
 import activity
 import handoff
+import index
 import store
+from engine import Engine
 
 activity.SOURCE = "you"
 PAGE = Path(getattr(sys, "_MEIPASS", Path(__file__).parent)) / "app.html"
@@ -57,61 +58,47 @@ def answer(fn):
         return {"ok": False, "error": str(e)}
 
 
-class Ahead:
-    """Gets the next batch of issues ready in the background, so pressing Find issues is instant."""
-    FRESH = 600  # seconds; after that someone may have taken an issue, so check again
-
-    def __init__(self):
-        self.key = self.job = None
-
-    def prepare(self, key):
-        self.key, self.job = key, ThreadPoolExecutor(1).submit(self._load, key)
-
-    @staticmethod
-    def _load(key):
-        labels, language, keywords, limit = key
-        when = time.time()
-        return *tools().search_issues(list(labels) or None, language, keywords, limit, True), when
-
-    def take(self, key):
-        """The prepared batch as (issues, PRs opened today, time checked), or None if there is none to use."""
-        job, self.job = self.job, None
-        if key != self.key or job is None:
-            return None
-        try:
-            checked, today, when = job.result()
-        except Exception:
-            return None
-        import results
-        old = results.seen()  # the AI may have searched in the meantime
-        checked = [c for c in checked if c["issue"] not in old]
-        return (checked, today, when) if checked and time.time() - when < self.FRESH else None
+engine = Engine(lambda *a: tools().search_issues(*a), lambda *a: tools().newest(*a))
 
 
-def find(key):
+def find(key, skip_seen=True, run=None):
+    """Search with the engine. run: the window's number for this search, to follow its progress."""
     pr = tools()
 
     @activity.watched(lambda r: f"{len(r['free'])} free of {r['checked']} checked")
     def find_issues(labels, language, keywords, limit):
-        ready = ahead.take(key)
-        if ready:
-            return pr.report(ready[0], ready[1], when=ready[2])
-        return pr.report(*pr.search_issues(labels or None, language, keywords, limit, True))
+        import results
+        search = engine.take(key, run, skip_seen)
+        checked, today = search.wait()
+        if skip_seen:
+            old = results.seen()  # the AI may have searched in the meantime
+            left = [c for c in checked if c["issue"] not in old]
+            if not left and search.prepared:  # nothing left of what was prepared
+                search = engine.take(key, run)
+                checked, today = search.wait()
+            else:
+                checked = left
+        return pr.report(checked, today, when=search.when)
 
     labels, language, keywords, limit = key
     out = find_issues(list(labels), language, keywords, limit)
-    ahead.prepare(key)
+    engine.remember(key)
+    if skip_seen:
+        engine.prepare(key)
     return out
 
 
-ahead = Ahead()
+def search_key(labels, language, keywords, limit):
+    return tuple(x.strip() for x in labels.split(",") if x.strip()), index.name(language), keywords.strip(), int(limit)
 
 
 def warm_up():
     """Load the tools and bring the saved screens up to date before anyone clicks on them."""
     pr = tools()
     import results
-    ahead.prepare((("good first issue",), "", "", 20))
+    import github
+    github.warm(20)
+    threading.Thread(target=engine.open, daemon=True).start()
     # __wrapped__ keeps this off the live feed: nobody asked for it.
     for key, load in (("inbox", work().inbox.__wrapped__), ("prs", pr.my_prs.__wrapped__), ("stats", pr.my_stats.__wrapped__)):
         try:
@@ -144,12 +131,19 @@ class Api:
     def prs(self):
         return answer(lambda: tools().my_prs(only_needing_action=False))
 
-    def issues(self, labels, language, keywords, limit, skip_seen):
-        names = tuple(x.strip() for x in labels.split(",") if x.strip())
-        language, keywords, limit = language.strip(), keywords.strip(), int(limit)
-        if skip_seen:
-            return answer(lambda: find((names, language, keywords, limit)))
-        return answer(lambda: tools().find_issues(list(names) or None, language, keywords, limit))
+    def issues(self, labels, language, keywords, limit, skip_seen, run=None):
+        return answer(lambda: find(search_key(labels, language, keywords, limit), bool(skip_seen), run))
+
+    def languages(self):
+        return index.LANGUAGES
+
+    def filters(self, labels, language, keywords, limit):
+        """The filters changed: start searching before the button is pressed."""
+        engine.touch(search_key(labels, language, keywords, limit))
+
+    def progress(self, run, after):
+        """Issues of a running search as they are checked, or None if it has not started."""
+        return engine.progress(run, after)
 
     def saved(self):
         import results
@@ -313,6 +307,7 @@ def main():
             pystray.MenuItem("Notify me about my pull requests", toggle, checked=enabled),
             pystray.MenuItem("Quit", quit_app)))
         icon.run_detached()
+        threading.Thread(target=engine.keep_fresh, args=(quitting,), daemon=True).start()
         threading.Thread(target=watch_prs, args=(icon,), daemon=True).start()
         threading.Thread(target=watch_drafts, args=(icon,), daemon=True).start()
 

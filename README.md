@@ -14,6 +14,7 @@ Patchbay has two parts that share the same code:
 ## What it does
 
 - **Finds free issues.** GitHub's own filters miss many taken issues. Patchbay also reads claim comments and searches open pull requests that mention the issue.
+- **Searches before you ask.** Patchbay keeps a list of the newest issues for 15 languages on your PC and starts checking when you change a filter, so results often appear at once. Each issue says "Checking" until every check has finished.
 - **Shows project rules first.** Badges such as "AI not allowed", "No AI credit in commits", "Ask first" and "Sign-off or CLA" each quote the sentence they came from. This is pattern matching and it can miss a rule or misread one, so read the guide too.
 - **Collects your inbox.** Replies on your pull requests and your GitHub notifications in one list, with the full conversation and a reply box.
 - **Publishes code safely.** See every changed line, then push to your fork and open the pull request with one click. It refuses files that look like passwords or keys, refuses code that changed after you reviewed it, and commits with your GitHub no-reply address.
@@ -40,7 +41,7 @@ The EXE is not signed, so Windows may show an "unknown publisher" warning. You c
 | **Live** | Shows each call as it happens. AI calls appear once you connect your AI (below). |
 | **Inbox** | Read replies and notifications, and answer them. |
 | **Pull requests** | Lists your open pull requests that need something from you. |
-| **Find issues** | Choose labels, a language and how many to check, then press Find issues. Results save by themselves. Export for Excel is at the bottom of the list. |
+| **Find issues** | Choose labels, a language and how many to check, then press Find issues. The 15 suggested languages with the label "good first issue" or "help wanted" are the fastest. Results save by themselves. Export for Excel is at the bottom of the list. |
 | **Publish** | Check, edit and send the comments and code that are waiting. Only the yellow buttons send. |
 | **Stats** | Counts what was merged, and where. |
 
@@ -92,7 +93,9 @@ AI apps that only run in a browser usually cannot start a program on your PC. Wi
 
 ## Your data
 
-Everything stays on your PC, in the folder that contains the `Patchbay` folder: `activity.db` holds recent calls and saved results, `state.json` holds settings, and `work` holds downloaded projects. The only service contacted is GitHub, through your own `gh` login.
+Everything stays on your PC, in the folder that contains the `Patchbay` folder: `activity.db` holds recent calls, saved results and the issue list, `state.json` holds settings, and `work` holds downloaded projects. The only service contacted is GitHub, through your own `gh` login.
+
+While you use the app it updates the issue list every 5 minutes and renews prepared searches. It stops 30 minutes after your last search, and stops searching ahead when fewer than 1,500 of GitHub's 5,000 hourly points are left. Prepared results are checked again after 10 minutes, and project rules after a day.
 
 ## Tests
 
