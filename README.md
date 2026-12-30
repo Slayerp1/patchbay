@@ -15,7 +15,7 @@ Both only read from GitHub. Neither one comments, pushes or opens pull requests.
 
 - **Finds free issues.** GitHub's own filters miss many taken issues. Patchbay also reads claim comments and searches open pull requests that mention the issue.
 - **Shows project rules first.** Badges such as "AI not allowed", "No AI credit in commits", "Ask first" and "Sign-off or CLA" each quote the sentence they came from. This is pattern matching and it can miss a rule or misread one, so read the guide too.
-- **Remembers searches.** Results are saved, and a repeated search skips issues you have already checked.
+- **Remembers searches.** Results are saved, and a repeated search skips issues you have already checked. Export them for Excel as a CSV file.
 - **Tells you what your pull requests need:** failing checks, conflicts, requested changes, unanswered replies.
 - **Notifies you** when a pull request is merged, closed, answered or starts failing, while the app is open or in the tray.
 - **Copies a ready-made request for Claude** for any issue or pull request, with the project's rules included.

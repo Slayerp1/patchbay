@@ -65,6 +65,19 @@ class Api:
         import results
         return results.saved()
 
+    def export(self):
+        """Ask where to save, then write the CSV. Returns None if the person cancels."""
+        def run():
+            import results
+            name = f"patchbay-issues-{time.strftime('%Y-%m-%d')}.csv"
+            path = webview.windows[0].create_file_dialog(webview.FileDialog.SAVE, save_filename=name,
+                                                         file_types=("CSV file (*.csv)",))
+            if not path:
+                return None
+            path = path if isinstance(path, str) else path[0]
+            return {"count": results.export(path), "path": path}
+        return answer(run)
+
     def forget(self):
         import results
         results.clear()

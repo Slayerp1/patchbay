@@ -102,6 +102,16 @@ def test_second_search_gives_new_issues_and_results_are_saved(monkeypatch):
     p.results.clear()
     assert p.find_issues(limit=20, skip_seen=True)["checked"] == 20
 
+def test_export(tmp_path):
+    p.results.clear()
+    p.results.save([{"issue": "a/b#1", "free": True, "title": '=HYPERLINK("x")', "url": "u", "stars": 3, "created": "2026-01-01",
+                     "labels": ["bug", "caf\u00e9"], "rules": [{"badge": "Ask first"}]}])
+    assert p.results.export(str(tmp_path / "x.csv")) == 1
+    import csv
+    rows = list(csv.reader(open(tmp_path / "x.csv", encoding="utf-8-sig", newline="")))
+    assert rows[1][1].startswith("'=") and rows[1][3] == "3" and rows[1][6] == "bug, caf\u00e9" and rows[1][7] == "Ask first"
+    p.results.clear()
+
 @pytest.mark.parametrize("bad", ["a", "a/b/c", "-x/y", "a/b?x=1", "a b/c"])
 def test_bad_repo(bad):
     with pytest.raises(ToolError):
