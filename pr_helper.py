@@ -51,6 +51,9 @@ def gh(*args: str, about: str = "Asking GitHub", area: str = "issues") -> str:
         with activity.step(area, about):
             r = subprocess.run(["gh", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
                                stdin=subprocess.DEVNULL, timeout=60, creationflags=NO_WINDOW)
+    except FileNotFoundError:
+        raise ToolError("The GitHub CLI is missing. Install it from https://cli.github.com, run `gh auth login`, "
+                        "then restart this app.") from None
     except subprocess.TimeoutExpired:
         raise ToolError("GitHub did not answer within 60s") from None
     if r.returncode:

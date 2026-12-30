@@ -68,6 +68,11 @@ def test_summarise():
     assert s["projects"][0]["project"] == "a/a"
     assert p.summarise([], "2026-12-01")["merge_rate_percent"] is None
 
+def test_missing_github_cli_is_explained(monkeypatch):
+    monkeypatch.setattr(p.subprocess, "run", lambda *a, **k: (_ for _ in ()).throw(FileNotFoundError()))
+    with pytest.raises(ToolError, match="cli.github.com"):
+        p.gh("api", "user")
+
 def test_pace():
     assert "warning" not in p.pace(p.DAILY_LIMIT - 1) and "51" in p.pace(51)["warning"]
 

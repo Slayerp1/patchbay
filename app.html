@@ -102,7 +102,7 @@ function take(e,fresh){let c=calls.get(e.call);
  if(e.kind==='stepped'){if(fresh&&c.open.get(e.target)){c.open.set(e.target,c.open.get(e.target)-1);light(c.src,e.target,'',true)}}
  if(e.kind==='end'){c.li.classList.remove('running');c.ms.textContent=secs(e.ms);c.out.textContent=e.text;c.out.className='out'+(e.ok?'':' bad')}}
 async function watch(){let last=0,first=true;for(;;){try{const ev=await api().next(last);for(const e of ev){take(e,!first);last=e.id}
- if(first&&!feed.children.length)feed.append(el('li',{class:'note',style:'padding:18px 0',textContent:'Nothing has run yet. Ask Claude Code something like "which of my PRs need fixing?" and watch it here.'}));first=false}
+ if(first&&!feed.children.length)feed.append(el('li',{class:'note',style:'padding:18px 0',textContent:'Nothing has run yet. Ask your AI assistant something like "which of my PRs need fixing?" and watch it here.'}));first=false}
  catch{await new Promise(r=>setTimeout(r,500))}}}
 
 /* views */
@@ -113,8 +113,8 @@ function go(v){for(const b of document.querySelectorAll('nav button'))b.setAttri
  if(v==='live')layout();if(v==='prs'&&!loaded.prs){loaded.prs=1;prs()}if(v==='stats'&&!loaded.st){loaded.st=1;stats()}}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>go(b.dataset.v));
 const ext=(url,text)=>el('a',{href:'#',textContent:text,onclick(ev){ev.preventDefault();api().open_url(url)}});
-const copyBtn=(kind,item)=>{const b=el('button',{textContent:'Copy request for Claude'});b.onclick=async()=>{const r=await api().request_text(kind,item),t=el('textarea',{value:r.data||'',style:'position:fixed;opacity:0'});
- document.body.append(t);t.select();const ok=r.ok&&document.execCommand('copy');t.remove();b.focus();b.textContent=ok?'Copied':'Could not copy';setTimeout(()=>b.textContent='Copy request for Claude',1800)};return b};
+const copyBtn=(kind,item)=>{const b=el('button',{textContent:'Copy request for AI'});b.onclick=async()=>{const r=await api().request_text(kind,item),t=el('textarea',{value:r.data||'',style:'position:fixed;opacity:0'});
+ document.body.append(t);t.select();const ok=r.ok&&document.execCommand('copy');t.remove();b.focus();b.textContent=ok?'Copied':'Could not copy';setTimeout(()=>b.textContent='Copy request for AI',1800)};return b};
 const side=(text,b)=>el('div',{class:'side'},el('span',{class:'ms',textContent:text}),b);
 let prdata=null,all=false;
 function drawPrs(){const l=prdata.prs.filter(p=>all||p.needs.length);$('#prsum').textContent=`${prdata.needing_action} of ${prdata.open} open pull requests need you`;$('#prall').textContent=all?'Show only those that need me':'Show all';
